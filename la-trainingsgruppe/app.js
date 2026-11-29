@@ -1,7 +1,7 @@
 "use strict";
 const VERSION = "20.11.2026 · 3";
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 10;
+const REQUIRED_SQL = 11;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */

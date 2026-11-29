@@ -182,7 +182,7 @@ grant execute on function public.ensure_week(date) to authenticated;
 grant execute on function public.respond(uuid, uuid, text, text, text) to authenticated;
 grant execute on function public.set_mark(uuid, uuid, text) to authenticated;
 
-create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at := now(); return new; end $$;
 drop trigger if exists exercises_touch on public.exercises;
 create trigger exercises_touch before update on public.exercises for each row execute function public.touch_updated_at();
