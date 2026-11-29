@@ -1,7 +1,7 @@
 "use strict";
-const VERSION = "20.11.2026 · 3";
+const VERSION = "29.11.2026 · 1";
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 10;
+const REQUIRED_SQL = 12;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -94,10 +94,14 @@ function setPref(k, v) { prefs[k] = v; LS.set("la_prefs", prefs); applyPrefs(); 
 
 /* ───────────── Backend: Supabase ───────────── */
 const BACKUP_TABLES = ["plan_groups", "plans", "plan_sheets", "exercises", "sessions", "session_weeks", "attendance", "attendance_private", "attendance_log",
-  "test_types", "norms", "athlete_info", "injuries", "test_results", "calendar_entries", "competition_results", "week_openings", "feedback", "attendance_weekly", "competition_entries"];
+  "test_types", "norms", "athlete_info", "injuries", "test_results", "calendar_entries", "competition_results", "week_openings", "feedback", "attendance_weekly", "competition_entries", "run_logs"];
+// Das Trainingstagebuch (diary_entries) fehlt hier mit Absicht: Es ist privat, auch Admins können es nicht lesen.
 const CONFLICT = { competition_entries: "entry_id,user_id", attendance_weekly: "user_id,week_start", attendance: "session_id,user_id", attendance_private: "session_id,user_id", session_weeks: "week_start", athlete_info: "user_id", week_openings: "week_start" };
 const INSERT_ONLY = new Set(["session_weeks", "week_openings", "attendance_log", "attendance_weekly"]); // nur ergänzen, nie überschreiben
-const ORDER = { attendance_weekly: ["week_start"], feedback: ["created_at"], test_types: ["sort_order", "name"], calendar_entries: ["start_date"], test_results: ["test_date"], competition_results: ["comp_date"], injuries: ["start_date"] };
+const ORDER = { attendance_weekly: ["week_start"], feedback: ["created_at"], test_types: ["sort_order", "name"], calendar_entries: ["start_date"], test_results: ["test_date"], competition_results: ["comp_date"], injuries: ["start_date"], run_logs: ["log_date"], diary_entries: ["entry_date"] };
+// Eindeutige Spalten je Tabelle: Damit lässt sich seitenweise laden (der Server liefert höchstens 1000 Zeilen auf einmal)
+const PK = { session_weeks: ["week_start"], week_openings: ["week_start"], attendance: ["session_id", "user_id"], attendance_private: ["session_id", "user_id"],
+  attendance_weekly: ["user_id", "week_start"], athlete_info: ["user_id"], competition_entries: ["entry_id", "user_id"] };
 
 // Ein Supabase-Client pro Verbindung (z. B. nach „Demo beenden“ wiederverwenden statt einen zweiten anzulegen)
 const SB_CLIENTS = {};
@@ -107,6 +111,13 @@ function makeSupabaseBackend(url, key) {
   });
   const ok = r => { if (r.error) throw r.error; return r.data; };
   const T = n => sb.from(n);
+  // Alle Zeilen holen, auch wenn es mehr als 1000 sind. mk() baut die Abfrage jedes Mal neu, mit eindeutiger Sortierung.
+  const pageAll = async mk => {
+    const out = [], size = 1000;
+    for (let from = 0; ; from += size) { const rows = ok(await mk().range(from, from + size - 1)); out.push(...rows); if (rows.length < size) break; }
+    return out;
+  };
+  const ordered = (table, extra) => { let q = T(table).select("*"); [...new Set([...(extra || []), ...(PK[table] || ["id"])])].forEach(c => { q = q.order(c); }); return q; };
   return {
     kind: "supabase", host: new URL(url).host,
     async session() { return ok(await sb.auth.getSession()).session; },
@@ -165,9 +176,9 @@ function makeSupabaseBackend(url, key) {
       return ok(await T("sessions").insert(row).select().single());
     },
     async deleteSession(id) { ok(await T("sessions").delete().eq("id", id)); },
-    async attendance(ids) { return ids.length ? ok(await T("attendance").select("*").in("session_id", ids)) : []; },
-    async attendancePrivate(ids) { return ids.length ? ok(await T("attendance_private").select("*").in("session_id", ids)) : []; },
-    async attendanceLog(ids) { return ids.length ? ok(await T("attendance_log").select("*").in("session_id", ids).order("at")) : []; },
+    async attendance(ids) { return ids.length ? pageAll(() => ordered("attendance").in("session_id", ids)) : []; },
+    async attendancePrivate(ids) { return ids.length ? pageAll(() => ordered("attendance_private").in("session_id", ids)) : []; },
+    async attendanceLog(ids) { return ids.length ? pageAll(() => ordered("attendance_log", ["at"]).in("session_id", ids)) : []; },
     async respond(session, user, status, reason, note) { ok(await sb.rpc("respond", { p_session: session, p_user: user, p_status: status, p_reason: reason || null, p_note: note || "" })); },
     async setMark(session, user, mark) { ok(await sb.rpc("set_mark", { p_session: session, p_user: user, p_mark: mark })); },
     async clearResponse(session, user) { ok(await sb.rpc("clear_response", { p_session: session, p_user: user })); },
@@ -192,7 +203,7 @@ function makeSupabaseBackend(url, key) {
       else ok(await T("feedback_votes").delete().eq("feedback_id", id).eq("user_id", S.me.id));
     },
     // Allgemeine Tabellen (Leistung, Kalender)
-    async list(table) { let q = T(table).select("*"); (ORDER[table] || []).forEach(c => { q = q.order(c); }); return ok(await q); },
+    async list(table) { return pageAll(() => ordered(table, ORDER[table])); },
     async saveRow(table, row) {
       if (table === "athlete_info") return ok(await T(table).upsert(row, { onConflict: "user_id" }).select().single());
       if (row.id) { const { id, ...patch } = row; return ok(await T(table).update(patch).eq("id", id).select().single()); }
@@ -200,14 +211,7 @@ function makeSupabaseBackend(url, key) {
     },
     async removeRow(table, id) { ok(await T(table).delete().eq("id", id)); },
     // Backup
-    async dump(table) {
-      const out = []; const size = 1000;
-      for (let from = 0; ; from += size) {
-        const rows = ok(await T(table).select("*").range(from, from + size - 1));
-        out.push(...rows); if (rows.length < size) break;
-      }
-      return out;
-    },
+    async dump(table) { return pageAll(() => ordered(table)); },
     async upsert(table, rows) {
       const opt = Object.assign({}, CONFLICT[table] ? { onConflict: CONFLICT[table] } : {}, INSERT_ONLY.has(table) ? { ignoreDuplicates: true } : {});
       for (let i = 0; i < rows.length; i += 500) ok(await T(table).upsert(rows.slice(i, i + 500), opt));
@@ -287,7 +291,7 @@ const DEMO_RULES = (() => {
   return {
     athlete_info: { read: "staffSelf", defaults: { norm_group_ids: [] }, canWrite: staffOnly },
     injuries: { read: "staffSelf", defaults: { note: "", exclude_attendance: true, exclude_tests: true, end_date: null }, canWrite: staffOnly },
-    test_types: { read: "member", defaults: { unit: "", category: "sonstiges", better: "higher", sides: false, entry: "staff", note: "", sort_order: 0, active: true }, canWrite: staffOnly },
+    test_types: { read: "member", defaults: { unit: "", category: "sonstiges", better: "higher", sides: false, entry: "self", note: "", sort_order: 0, active: true }, canWrite: staffOnly },
     norms: { read: "member", defaults: { group_id: null }, canWrite: staffOnly },
     test_results: { read: "staffSelf", defaults: { note: "", value_left: null, value_right: null, entered_by: null },
       canWrite: (n, o, c) => c.staff || (n.user_id === c.me && c.test && c.test.entry === "self" && (!o || o.entered_by === c.me)) },
@@ -297,16 +301,19 @@ const DEMO_RULES = (() => {
     feedback: { read: "adminSelf", defaults: { category: "idee", context: "", app_version: "", device: "", status: "neu", admin_note: "" },
       canWrite: (n, o, c) => c.admin || (n.user_id === c.me && (!o || (o.status === n.status && o.admin_note === n.admin_note))) },
     competition_results: { read: "member", defaults: { entry_id: null, place: "", wind: "", note: "", better: "lower", entered_by: null },
-      canWrite: (n, o, c) => c.staff || (n.user_id === c.me && (!o || o.user_id === c.me)) }
+      canWrite: (n, o, c) => c.staff || (n.user_id === c.me && (!o || o.user_id === c.me)) },
+    // Laufzeiten: die Person selbst und Trainer/Admins. Tagebuch: ausschließlich die Person selbst.
+    run_logs: { read: "staffSelf", defaults: { title: "", note: "" }, canWrite: (n, o, c) => c.staff || (n.user_id === c.me && (!o || o.user_id === c.me)) },
+    diary_entries: { read: "self", defaults: { feeling: null, note: "", weights: [] }, canWrite: (n, o, c) => n.user_id === c.me && (!o || o.user_id === c.me) }
   };
 })();
 
 function demoPerformance(db) {
   const T = (id, name, unit, category, better, sides, entry, note, sort_order) => ({ id, name, unit, category, better, sides, entry, note, sort_order, active: true });
   db.test_types = [
-    T("t1", "30m fliegend", "s", "sprint", "lower", false, "staff", "30m Anlauf", 10), T("t2", "80m", "s", "sprint", "lower", false, "staff", "Kurzsprint", 11),
-    T("t3", "300m", "s", "sprint", "lower", false, "staff", "Langsprint", 12), T("t4", "5er Hop", "m", "sprung", "higher", true, "staff", "aus dem Stand, bester Versuch je Bein", 20),
-    T("t5", "10er SPL", "m", "sprung", "higher", false, "staff", "", 21), T("t6", "Standweitsprung", "m", "sprung", "higher", false, "staff", "", 22),
+    T("t1", "30m fliegend", "s", "sprint", "lower", false, "self", "30m Anlauf", 10), T("t2", "80m", "s", "sprint", "lower", false, "self", "Kurzsprint", 11),
+    T("t3", "300m", "s", "sprint", "lower", false, "self", "Langsprint", 12), T("t4", "5er Hop", "m", "sprung", "higher", true, "self", "aus dem Stand, bester Versuch je Bein", 20),
+    T("t5", "10er SPL", "m", "sprung", "higher", false, "self", "", 21), T("t6", "Standweitsprung", "m", "sprung", "higher", false, "self", "", 22),
     T("t7", "Umsetzen", "kg", "kraft", "higher", false, "self", "1RM", 31), T("t8", "Kniebeuge", "kg", "kraft", "higher", false, "self", "1RM", 32),
     T("t9", "Bankdrücken", "kg", "kraft", "higher", false, "self", "1RM", 36), T("t10", "Klimmzug", "kg", "kraft", "higher", false, "self", "Zusatzgewicht bei 1RM", 39)
   ];
@@ -340,6 +347,22 @@ function demoPerformance(db) {
     { entry_id: "c4", user_id: "u2", status: "zugesagt" }, { entry_id: "c4", user_id: "u3", status: "angefragt" },
     { entry_id: "c5", user_id: "u1", status: "angefragt" }, { entry_id: "c5", user_id: "u2", status: "angefragt" }, { entry_id: "c5", user_id: "u4", status: "abgesagt" }
   ];
+  // Laufzeiten der letzten Wochen (dienstags 6×120 m bzw. Pyramide) und ein Tagebuch für Lena
+  const mon0 = mondayOf(t), runDay = k => addDays(mon0, 1 - 7 * k);
+  const fast = { u1: 16.1, u2: 14.2, u3: 16.6, u4: 14.0, u5: 16.9 };
+  db.run_logs = [];
+  [3, 2, 1, 0].forEach(k => { const dt = runDay(k); if (dt > t) return; Object.entries(fast).forEach(([u, b], j) => {
+    if ((j + k) % 4 === 3) return;   // nicht jede(r) trägt jedes Mal ein
+    db.run_logs.push({ id: `rl-${k}-${u}`, user_id: u, log_date: dt, title: "Tempoläufe", note: k === 2 && u === "u1" ? "Gegenwind auf der Geraden" : "",
+      runs: [0, 1, 2, 3, 4, 5].map(i => ({ d: 120, t: +(b + k * 0.12 + i * 0.07 + ((i * 7 + j * 3) % 5) * 0.03).toFixed(2) })), created_at: dt + "T19:00:00Z", updated_at: dt + "T19:00:00Z" });
+  }); });
+  db.run_logs.push({ id: "rl-x", user_id: "u1", log_date: d(11), title: "Tempoläufe", note: "", runs: [{ d: 200, t: 27.9 }, { d: 150, t: 20.4 }, { d: 100, t: 13.2 }], created_at: d(11) + "T19:00:00Z", updated_at: d(11) + "T19:00:00Z" });
+  db.diary_entries = [
+    { id: "d1", user_id: "u1", entry_date: d(7), feeling: 4, note: "Kraft lief gut, Kniebeuge fühlt sich stabil an.", weights: [{ name: "Kniebeuge", kg: 75, reps: "3x5" }, { name: "Rum.Kh", kg: 60, reps: "3x5" }], created_at: d(7) + "T19:00:00Z", updated_at: d(7) + "T19:00:00Z" },
+    { id: "d2", user_id: "u1", entry_date: runDay(1) <= t ? runDay(1) : d(6), feeling: 3, note: "Schwere Beine vom Vortag, die letzten zwei Läufe zäh.", weights: [], created_at: d(6) + "T19:00:00Z", updated_at: d(6) + "T19:00:00Z" },
+    { id: "d3", user_id: "u1", entry_date: d(14), feeling: 5, note: "", weights: [{ name: "Kniebeuge", kg: 72.5, reps: "3x5" }, { name: "Bank", kg: 40, reps: "3x5" }], created_at: d(14) + "T19:00:00Z", updated_at: d(14) + "T19:00:00Z" }
+  ];
+  db.profiles.forEach(p => { p.diary = p.id === "u1"; });
   db.competition_results = [
     { id: "w1", user_id: "u2", entry_id: null, comp_date: d(150), comp_name: "Sportfest Köln", discipline: "100m", result: "10,92", value: 10.92, better: "lower", place: "2", wind: "+0,8", note: "", entered_by: "u2", is_pb: true },
     { id: "w2", user_id: "u2", entry_id: null, comp_date: d(110), comp_name: "Kreismeisterschaften", discipline: "100m", result: "10,85", value: 10.85, better: "lower", place: "1", wind: "+1,2", note: "", entered_by: "u2" },
@@ -354,14 +377,16 @@ function demoCompact(db) {
   if (!old.length) return;
   db.attendance_weekly = db.attendance_weekly || [];
   const people = db.profiles.filter(p => p.approved && (p.trains == null ? p.role === "athlete" : p.trains));
-  old.filter(s => !s.cancelled).forEach(s => people.forEach(p => {
+  const paused = d => (db.calendar_entries || []).some(e => e.kind === "pause" && d >= e.start_date && d <= (e.end_date || e.start_date));
+  old.filter(s => !s.cancelled && !paused(s.session_date)).forEach(s => people.forEach(p => {
     if (String(p.created_at || "").slice(0, 10) > s.session_date) return;
     const wk = mondayOf(s.session_date);
     let w = db.attendance_weekly.find(x => x.user_id === p.id && x.week_start === wk);
-    if (!w) { w = { user_id: p.id, week_start: wk, counted: 0, attended: 0, n_yes: 0, n_no: 0, n_open: 0, n_late: 0, n_no_show: 0, n_flipped: 0, n_skipped: 0, reasons: {} }; db.attendance_weekly.push(w); }
+    if (!w) { w = { user_id: p.id, week_start: wk, counted: 0, attended: 0, n_yes: 0, n_no: 0, n_open: 0, n_late: 0, n_no_show: 0, n_flipped: 0, n_skipped: 0, n_excused: 0, reasons: {} }; db.attendance_weekly.push(w); }
     const inj = (db.injuries || []).some(i => i.user_id === p.id && i.exclude_attendance && i.start_date <= s.session_date && (!i.end_date || i.end_date >= s.session_date));
     if (inj) { w.n_skipped++; return; }
     const a = db.attendance.find(x => x.session_id === s.id && x.user_id === p.id) || {}, pr = db.attendance_private.find(x => x.session_id === s.id && x.user_id === p.id);
+    if (a.status === "no" && pr && ["urlaub", "heimat"].includes(pr.reason)) { w.n_excused = (w.n_excused || 0) + 1; return; }
     w.counted++;
     if ((a.status === "yes" && a.coach_mark !== "no_show") || a.coach_mark === "late") w.attended++;
     if (a.status === "yes") w.n_yes++; else if (a.status === "no") { w.n_no++; const k = (pr && pr.reason) || "ohne Angabe"; w.reasons[k] = (w.reasons[k] || 0) + 1; } else w.n_open++;
@@ -375,7 +400,8 @@ function demoCompact(db) {
 }
 function demoAutoOpen(settings, monday) { return autoOpenAt(settings, monday); }
 function makeDemoBackend() {
-  const KEY = "la_demo_db_v10";
+  const KEY = "la_demo_db_v12";
+  LS.del("la_demo_db_v10");
   let db = LS.get(KEY, null) || demoPerformance(demoSeed());
   const save = () => LS.set(KEY, db);
   const me = () => LS.get("la_demo_user", "u-admin");
@@ -416,6 +442,8 @@ function makeDemoBackend() {
       }
       if (!["admin", "trainer"].includes(my) && (n.approved !== old.approved || n.plan_group_id !== old.plan_group_id))
         deny("Freischaltung und Trainingsgruppe dürfen nur Trainer und Admins ändern");
+      if (!["admin", "trainer"].includes(my) && (n.trains ?? null) !== (old.trains ?? null)) deny("„Trainiert mit“ dürfen nur Trainer und Admins ändern");
+      if (old.id !== me() && !!n.diary !== !!old.diary) deny("Das Trainingstagebuch stellt jede Person selbst ein");
       if (old.role === "admin" && old.approved && (n.role !== "admin" || !n.approved) && !otherAdmins(old.id)) deny("Es muss mindestens einen Admin geben");
       Object.assign(old, patch); save(); return clone(old);
     },
@@ -425,7 +453,7 @@ function makeDemoBackend() {
       if (id !== me() && !(my === "admin" || (my === "trainer" && t.role !== "admin"))) deny("Keine Berechtigung, dieses Konto zu löschen");
       if (t.role === "admin" && t.approved && !otherAdmins(id)) deny("Der letzte Admin kann nicht gelöscht werden");
       db.profiles = db.profiles.filter(p => p.id !== id);
-      ["attendance", "attendance_private", "attendance_log"].forEach(k => db[k] = db[k].filter(r => r.user_id !== id));
+      ["attendance", "attendance_private", "attendance_log", "run_logs", "diary_entries", "test_results", "competition_results"].forEach(k => db[k] = (db[k] || []).filter(r => r.user_id !== id));
       save();
     },
     async settings() { return myRole() ? clone(db.settings) : null; },
@@ -513,6 +541,7 @@ function makeDemoBackend() {
       if (status === "no" && reason === "sonstiges" && !coach && !String(note || "").trim()) deny("Bitte beschreibe kurz den Grund");
       const s = db.sessions.find(x => x.id === sid); if (!s) deny("Termin nicht gefunden"); if (s.cancelled) deny("Dieser Termin ist abgesagt");
       if (inPause(s.session_date)) deny("In der Saisonpause findet kein Training statt");
+      if (!staff() && s.session_date < todayIso()) deny("Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.");
       const wk = mondayOf(s.session_date), auto = demoAutoOpen(db.settings, wk);
       if (!staff() && !(db.week_openings || []).some(w => w.week_start === wk) && !(auto && new Date() >= auto)) deny("Die Anmeldung für diese Woche ist noch nicht geöffnet");
       let a = db.attendance.find(x => x.session_id === sid && x.user_id === user);
@@ -525,6 +554,8 @@ function makeDemoBackend() {
     },
     async clearResponse(sid, user) {
       needMember(); if (user !== me() && !staff()) deny();
+      const cs = db.sessions.find(x => x.id === sid);
+      if (!staff() && cs && cs.session_date < todayIso()) deny("Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.");
       const a = db.attendance.find(x => x.session_id === sid && x.user_id === user); if (a) a.status = null;
       db.attendance_private = db.attendance_private.filter(x => !(x.session_id === sid && x.user_id === user));
       db.attendance_log.push({ id: Date.now(), session_id: sid, user_id: user, status: "cleared", reason: null, coach_mark: null, changed_by: me(), at: now() }); save();
@@ -568,7 +599,7 @@ function makeDemoBackend() {
     },
     async list(table) {
       needMember(); const R = DEMO_RULES[table]; const rows = db[table] || [];
-      let vis = rows.filter(r => R.read === "member" || (R.read === "adminSelf" ? myRole() === "admin" : staff()) || r.user_id === me());
+      let vis = rows.filter(r => R.read === "self" ? r.user_id === me() : (R.read === "member" || (R.read === "adminSelf" ? myRole() === "admin" : staff()) || r.user_id === me()));
       if (table === "calendar_entries" && !staff()) vis = vis.filter(e => e.kind !== "wettkampf" || (db.competition_entries || []).some(c => c.entry_id === e.id && c.user_id === me()));
       const ord = ORDER[table] || [];
       return clone(vis.slice().sort((a, b) => { for (const k of ord) { const c = String(a[k] ?? "").localeCompare(String(b[k] ?? ""), "de", { numeric: true }); if (c) return c; } return 0; }));
@@ -584,7 +615,14 @@ function makeDemoBackend() {
         const t = db.test_types.find(x => x.id === n.test_id);
         if (t && t.sides && (n.value_left != null || n.value_right != null)) n.value = t.better === "lower" ? Math.min(...[n.value_left, n.value_right].filter(v => v != null)) : Math.max(...[n.value_left, n.value_right].filter(v => v != null));
         if (n.value == null) deny("Bitte einen Wert eintragen");
+        // wie test_results_fill: Athleten tragen unter eigenem Namen ein; korrigiert der Trainer, gilt der Wert als vom Trainer eingetragen
+        if (!old) { if (!staff() || !n.entered_by) n.entered_by = me(); }
+        else if (!staff()) n.entered_by = old.entered_by;
+        else if (old.user_id !== me() && (n.value !== old.value || n.value_left !== old.value_left || n.value_right !== old.value_right)) n.entered_by = me();
       }
+      if (table === "run_logs" && !(Array.isArray(n.runs) && n.runs.length >= 1 && n.runs.length <= 40)) deny("Bitte mindestens eine Zeit eintragen");
+      if (table === "diary_entries" && list.some(x => x.id !== n.id && x.user_id === n.user_id && x.entry_date === n.entry_date)) deny("Diesen Eintrag gibt es schon.");
+      if (table === "run_logs" || table === "diary_entries") n.updated_at = now();
       if (table === "norms" && list.some(x => x.id !== n.id && x.test_id === n.test_id && x.sex === n.sex && (x.group_id || null) === (n.group_id || null))) deny("Diese Norm gibt es schon.");
       if (old) Object.assign(old, n); else { if (key === "id" && !n.id) n.id = uid(); if (!n.created_at) n.created_at = now(); if ("entered_by" in R.defaults && !n.entered_by) n.entered_by = me(); list.push(Object.assign({}, R.defaults, n)); }
       save(); return clone(old || list[list.length - 1]);
@@ -616,7 +654,8 @@ const S = {
   planView: "week", planWeek: null, sheetChoice: {}, exSearch: "", showPast: false, scrolledToday: false,
   tests: [], norms: [], results: [], ainfo: [], injuries: [], calendar: [], comps: [],
   stats: { loaded: false }, statRange: "4w", statSort: "name", perfView: null, enterTest: null, enterDate: null,
-  termView: "training", moreView: "team", showPastCal: false, openings: [], feedback: [], fbBoard: [], fbDraft: "", fbFilter: "neu", compEntries: []
+  termView: "training", moreView: "team", showPastCal: false, openings: [], feedback: [], fbBoard: [], fbDraft: "", fbFilter: "neu", compEntries: [],
+  runLogs: [], diary: [], dayOpen: {}, timesView: "day", timesDist: null, timesRange: "3m"
 };
 if (S.tab === "team") S.tab = "settings";
 const role = () => S.me && S.me.role;
@@ -723,8 +762,10 @@ function countsOf(s) {
   return { yes, no, open: r.length - yes - no };
 }
 function nextSession() {
-  const t = todayIso(), now = new Date(Date.now() - 2 * 3600000).toTimeString().slice(0, 5);
-  return S.sessions.find(s => !sessOff(s) && (s.session_date > t || (s.session_date === t && (!s.start_time || hhmm(s.start_time) >= now)))) || null;
+  // „nächstes“ bleibt ein Training bis 2 Stunden nach Beginn
+  const limit = Date.now() - 2 * 3600000, t = todayIso();
+  const startOf = s => { const d = parseIso(s.session_date); const [h, m] = (hhmm(s.start_time) || "23:59").split(":").map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
+  return S.sessions.find(s => !sessOff(s) && s.session_date >= t && startOf(s) >= limit) || null;
 }
 
 /* ───────────── Ansichten ───────────── */
@@ -773,6 +814,9 @@ function render() {
   app.innerHTML = demoBar() + viewTop() + `<main>${views[S.tab]()}</main>` + viewNav();
   render.lastTab = S.tab;
   if (sameTab) scrollTo(0, y);
+  // Bei vielen Bereichen (seitlich wischbar) den gewählten ins Bild holen
+  const act = document.querySelector('.seg.scroll [aria-pressed="true"]');
+  if (act) act.parentElement.scrollLeft = Math.max(0, act.offsetLeft - act.parentElement.clientWidth / 2 + act.offsetWidth / 2);
   if (S.tab === "plan" && S.planView === "week" && !S.scrolledToday) {
     S.scrolledToday = true;
     const t = document.querySelector(".daycard.today");
@@ -841,8 +885,6 @@ function viewAuth() {
   const title = { login: "Anmelden", register: "Registrieren", forgot: "Passwort vergessen" }[m];
   return `<div class="auth"><div class="brand"><img src="logo.png" alt="Logo Leichtathletik-Team DSHS Köln"><h1>LT DSHS Köln</h1><p class="muted">${title}</p></div>
     <div class="card">${note}${form}</div>
-    <div class="card"><h3>Erst mal umsehen?</h3><p class="small muted">Die Demo läuft nur auf diesem Gerät, mit Beispielpersonen. Du kannst zwischen Admin-, Trainer- und Athletenansicht wechseln und alles gefahrlos ausprobieren.</p>
-      <button class="btn ghost block" data-act="demoStart">Demo ohne Konto ansehen</button></div>
     ${S.be.kind === "supabase" && connection()?.source === "local" ? `<p style="text-align:center"><button class="linkbtn small" data-act="disconnect">Verbindung ändern</button></p>` : ""}</div>`;
 }
 function viewNewPassword() {
@@ -879,6 +921,10 @@ function viewStart() {
       ${d && (d.title || d.items.length) ? `<b class="daytitle">${esc(d.title || "Training")}</b>
         <div class="small muted">${esc(d.items.slice(0, 6).map(i => i.text).join(" · "))}${d.items.length > 6 ? " …" : ""}</div>` : `<b class="daytitle">Kein Programm</b>`}
       </button>`;
+    if (d && trainsP(me) && isTempoDay(d)) {
+      const mine = S.runLogs.filter(r => r.user_id === me.id && r.log_date === t);
+      html += `<div class="btns" style="margin:-4px 0 12px"><button class="btn ghost" data-act="timesOpen" data-date="${t}">${mine.length ? "Zeiten von heute ändern" : "Zeiten von heute eintragen"}</button></div>`;
+    }
   }
   const t2 = todayIso(), phase = S.calendar.find(e => e.kind === "phase" && e.start_date <= t2 && (e.end_date || e.start_date) >= t2);
   const nextComp = S.calendar.filter(e => e.kind !== "phase" && (e.end_date || e.start_date) >= t2 && (e.kind !== "wettkampf" || isStaff() || (myInvite(e.id) || {}).status !== "abgesagt")).sort((x, y) => x.start_date.localeCompare(y.start_date))[0];
@@ -919,6 +965,9 @@ function viewPlan() {
   if (sheets.length > 1) html += `<div class="chips" role="tablist">${sheets.map(s => `<button class="chipbtn" data-act="planSheet" data-id="${esc(s.id)}" aria-pressed="${s.id === sh.id}">${esc(s.name)}${sheetIsMine(s) || (s.group_id && s.group_id === S.me.plan_group_id) ? " ★" : ""}</button>`).join("")}</div>`;
   if (sheetIsMine(sh)) html += `<div class="notice" style="padding:10px 14px"><div class="grow small"><b>Dein persönlicher Plan</b>${sh.group_id ? "" : " – vom Trainer für dich zugeordnet"}</div></div>`;
   if (isStaff()) html += `<div class="sheetfor small muted"><span class="grow">Blatt „${esc(sh.name)}“ für: <b>${esc(sheetFor(sh) || "niemanden zugeordnet")}</b></span><button class="linkbtn small" data-act="sheetAssign" data-id="${esc(sh.id)}">Zuordnung ändern</button></div>`;
+  const foldable = sh.data.days.filter(d => d.items.length).map(d => dayKey(mon, d.day));
+  const allOpen = foldable.length && foldable.every(k => k in S.dayOpen ? S.dayOpen[k] : addDays(mon, Number(k.split(":")[1])) === todayIso());
+  if (foldable.length > 1) html += `<div class="foldrow"><button class="linkbtn small" data-act="daysAll" data-v="${allOpen ? 0 : 1}">${allOpen ? "Alle Tage zuklappen" : "Alle Tage aufklappen"}</button></div>`;
   html += renderDays(sh.data.days, mon, true);
   return html;
 }
@@ -975,18 +1024,26 @@ function itemHtml(it, live) {
     <span class="ibody"><span class="irow"><span class="it ${ex ? "known" : ""}">${esc(rx.title || it.text)}${ex && (ex.video_path || ex.video_url) ? ` <span class="vid">${ICON.video}</span>` : ""}</span>
     ${rx.main ? `<span class="rx">${esc(rx.main)}</span>` : ""}</span>${sub}</span></button>`;
 }
+// Im Wochenplan ist nur der heutige Tag aufgeklappt; die anderen zeigen Wochentag, Ort/Zeit und Thema.
+// Die Vorschau beim Hochladen (live = false) zeigt immer alles.
+const dayKey = (mon, day) => mon + ":" + day;
 function renderDays(days, mon, live) {
   const t = todayIso();
   return days.map(d => {
     const date = addDays(mon, d.day), sess = live ? S.sessions.filter(s => s.session_date === date && !sessOff(s)) : [];
     const empty = !d.title && !d.items.length && !d.info;
-    return `<section class="daycard ${live && date === t ? "today" : ""} ${empty ? "empty" : ""}">
-      <div class="dayhead"><span class="dayname">${WDL[d.day]}</span>${live ? `<span class="muted small">${dm(date)}</span>` : ""}
-        ${dayChips(d.info, sess)}</div>
-      ${d.title ? `<div class="daytitle">${esc(d.title)}</div>` : ""}
-      ${(d.titleDetails || []).length ? `<div class="small muted">${d.titleDetails.map(esc).join(" · ")}</div>` : ""}
-      ${d.items.length ? `<ul class="items">${itemGroups(d).map(g => `<li class="grp ${g.pair ? "pair" : ""} ${g.warmup ? "warmup" : ""}">${g.warmup ? '<span class="wutag">Aufwärmen</span>' : ""}${g.items.map(it => itemHtml(it, live)).join("")}</li>`).join("")}</ul>` : empty ? `<div class="small muted">Frei</div>` : ""}
-    </section>`;
+    const head = `<span class="dayname">${WDL[d.day]}</span>${live ? `<span class="muted small">${dm(date)}</span>` : ""}${dayChips(d.info, sess)}`;
+    const body = `${(d.titleDetails || []).length ? `<div class="small muted">${d.titleDetails.map(esc).join(" · ")}</div>` : ""}
+      ${d.items.length ? `<ul class="items">${itemGroups(d).map(g => `<li class="grp ${g.pair ? "pair" : ""} ${g.warmup ? "warmup" : ""}">${g.warmup ? '<span class="wutag">Aufwärmen</span>' : ""}${g.items.map(it => itemHtml(it, live)).join("")}</li>`).join("")}</ul>` : ""}`;
+    const tools = live ? dayTools(d, date) : "";
+    if (empty || !live || (!d.items.length && !tools)) return `<section class="daycard ${live && date === t ? "today" : ""} ${empty ? "empty" : ""}">
+      <div class="dayhead">${head}</div>${d.title ? `<div class="daytitle">${esc(d.title)}</div>` : ""}${body}${empty ? `<div class="small muted">Frei</div>` : ""}</section>`;
+    const key = dayKey(mon, d.day), open = key in S.dayOpen ? S.dayOpen[key] : date === t;
+    const n = d.items.filter(it => !itemKind(it.text)).length;
+    return `<details class="daycard ${date === t ? "today" : ""}" data-day="${key}" ${open ? "open" : ""}>
+      <summary><span class="dayhead">${head}<span class="daychev" aria-hidden="true">${ICON.down}</span></span>
+        ${d.title ? `<span class="daytitle">${esc(d.title)}</span>` : ""}<span class="daycount small muted">${n ? `${n} ${n === 1 ? "Übung" : "Übungen"} · ` : ""}antippen zum Aufklappen</span></summary>
+      ${body}${tools}</details>`;
   }).join("");
 }
 function gridTable(rows) {
@@ -1100,16 +1157,21 @@ function viewAdminHelp() {
     <li><b>Plan hochladen:</b> Trainingsplan → „Neuen Plan hochladen“, Excel-Datei wählen. Jedes Blatt einer Trainingsgruppe zuordnen; einzelne Athleten lassen sich zusätzlich zuweisen („Zuordnung ändern“).</li>
     <li><b>Anmeldung öffnen:</b> Termine → „Jetzt öffnen“. Oder automatisch unter Einstellungen → Trainingsanmeldung.</li>
     <li><b>Vor dem Training:</b> Beim Termin auf <i>dabei</i>, <i>abgesagt</i> oder <i>offen</i> tippen. Dort stehen Namen und Absagegründe.</li>
-    <li><b>Nach dem Training:</b> Person antippen → „zu spät“ oder „nicht erschienen“ markieren. Fehlt eine Absage, kannst du sie für die Person nachtragen.</li>
-    <li><b>Tests und Wettkämpfe:</b> Werte unter Leistung → Eintragen. Wettkämpfe unter Termine → Saison &amp; Wettkämpfe anlegen und die Leute auswählen, die starten sollen.</li></ol>
+    <li><b>Beim oder nach dem Training:</b> Termin öffnen → in der Liste „Dabei“ direkt auf <i>Zu spät</i> oder <i>Fehlt</i> tippen (nochmal tippen nimmt es zurück). Fehlt eine Zu- oder Absage, Person antippen und nachtragen. Athleten können vergangene Trainings nicht mehr selbst ändern.</li>
+    <li><b>Tempoläufe:</b> Die Athleten tragen ihre Zeiten selbst ein. Du siehst sie im Trainingsplan beim Tag („Zeiten der Gruppe“) und unter Leistung → Zeiten.</li>
+    <li><b>Tests und Wettkämpfe:</b> Testwerte tragen die Athleten selbst ein; unter Leistung → Tests kannst du für die ganze Gruppe eintragen oder korrigieren. Wettkämpfe unter Termine → Saison &amp; Wettkämpfe anlegen und die Leute auswählen, die starten sollen.</li></ol>
   <h4>Rollen</h4><div class="tablewrap"><table class="grid roles"><tr><th></th><th>Athlet</th><th>Trainer</th><th>Admin</th></tr>
-    ${R("Wochenplan ansehen, zu-/absagen, eigene Werte und Beteiligung", 1, 1, 1)}${R("Wettkampfergebnisse eintragen, Feedback schicken", 1, 1, 1)}
-    ${R("Plan hochladen, Übungen, Termine, Saisonpause, Tests, Normen, Verletzungen", 0, 1, 1)}${R("Absagegründe, Verlauf, Statistik", 0, 1, 1)}
+    ${R("Wochenplan ansehen, zu-/absagen, eigene Beteiligung und Verspätungen", 1, 1, 1)}${R("Eigene Testwerte, Laufzeiten und Wettkampfergebnisse eintragen, Feedback schicken", 1, 1, 1)}
+    ${R("Eigenes Trainingstagebuch (sieht sonst niemand)", 1, 1, 1)}
+    ${R("Plan hochladen, Übungen, Termine, Saisonpause, Tests, Normen, Verletzungen", 0, 1, 1)}${R("Absagegründe, Verlauf, Statistik, Laufzeiten aller, Verspätungen eintragen", 0, 1, 1)}
     ${R("Freischalten, Gruppen, Rollen Athlet/Trainer, Konten löschen, Teamname", 0, 1, 1)}${R("Admin-Rechte vergeben, Admin-Profile ändern, Backup, Feedback zur App", 0, 0, 1)}</table></div>
   <h4>Admins sind für Athleten unsichtbar</h4><p>Der Admin macht nur die Verwaltung. Athleten sehen Admins deshalb nicht im Team, und Admins zählen nicht in Termine oder Statistik. Trainer und andere Admins sehen sie weiter.</p>
     <p><b>Admin, der selbst trainiert:</b> Am einfachsten ein zweites Konto als Athlet anlegen. Supabase erlaubt jede E-Mail-Adresse nur einmal. Bei Gmail kommt <code>name+athlet@gmail.com</code> aber im selben Postfach an wie <code>name@gmail.com</code>, das Passwort darf gleich sein. Das neue Konto registrieren und mit dem Admin-Konto unter Mehr → Team freischalten. Alternativ: In „Mein Konto“ den Haken „Ich trainiere selbst mit“ setzen. Dann sehen dich die Athleten aber wieder.</p>
   <h4>Neue Mitglieder</h4><p>Wer den Link hat, kann sich registrieren, sieht aber nichts, bis ein Trainer oder Admin ihn unter <b>Mehr → Team</b> freischaltet. Schalte nur Leute frei, die du kennst. Trainer bekommen ihre Rolle im Profil (Name antippen → Rolle).</p>
   <h4>Trainingsanmeldung</h4><p>Athleten können erst zu-/absagen, wenn die Woche geöffnet ist. Trainer sagen nicht zu, können aber „Ich bin nicht da“ eintragen. Wer als Trainer selbst trainiert, setzt in „Mein Konto“ den Haken „Ich trainiere selbst mit“.</p>
+  <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Fehlt</i> (zugesagt, aber nicht erschienen). Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
+  <h4>Testwerte</h4><p>Jeder trägt die eigenen Werte ein (Leistung → „Testwerte eintragen“). Korrigierst du einen Wert, gilt er als vom Trainer eingetragen und der Athlet kann ihn nicht mehr ändern. Soll ein Test nur vom Trainer eingetragen werden: Leistung → Normen → Test → „Wer trägt ein“.</p>
+  <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
   <h4>Saisonpause und Ausfall</h4><p><b>Saisonpause:</b> Termine → „+ Saisonpause“ (von–bis). In der Zeit fällt jedes Training aus und nichts zählt in die Statistik. <b>Einzelnes Training:</b> Termin antippen → „Training fällt aus“. Absagen wegen <i>Urlaub</i> oder <i>Heimatbesuch</i> zählen nicht als Fehlen.</p>
   <h4>Alte Trainings</h4><p>Nach 14 Tagen bleiben von einem Training nur die Zahlen für die Statistik. Einzelne Absagen, Gründe und Freitext werden gelöscht.</p>
   <h4>Wettkämpfe melden</h4><p>Beim Anlegen eines Wettkampfs wählt der Trainer aus, wen er melden möchte. Nur diese Personen sehen ihn und sagen auf der Startseite zu oder ab. Teilnehmer und Antworten lassen sich danach jederzeit ändern.</p>
@@ -1120,6 +1182,7 @@ function viewAdminHelp() {
   <h4>Supabase pausiert</h4><p>Kostenlose Supabase-Projekte werden nach 7 Tagen <b>ohne jeden Zugriff</b> angehalten, um Rechenleistung zu sparen. Die App zeigt dann nur noch einen Verbindungsfehler, die Daten bleiben aber erhalten. Wieder starten: im Supabase-Dashboard beim Projekt auf <b>Restore</b> klicken (dauert ein paar Minuten).</p>
     <p>Damit es gar nicht so weit kommt, ruft eine kleine GitHub-Aktion zweimal pro Woche die Datenbank kurz auf (Ordner <code>.github/workflows</code>). Kostenlos, liest keine Daten. Unter GitHub → <b>Actions</b> siehst du, ob sie läuft. GitHub schaltet solche geplanten Aktionen ab, wenn im Repository 60 Tage lang nichts passiert. Dann dort auf „Enable workflow“ klicken.</p>
   <h4>Datenschutz</h4><p>Im öffentlichen GitHub-Repository liegt nur der Programmcode. Alle Daten liegen in Supabase und sind nur mit freigeschaltetem Konto erreichbar. Der <b>secret- bzw. service_role-Key</b> umgeht alle Regeln und gehört nie ins Repo, in die App oder in einen Chat. Verletzungen sehen nur Trainer, Admins und die Person selbst.</p>
+  <h4>Demo</h4><p>Die Demo mit Beispielpersonen können nur noch Admins starten: oben rechts auf das Konto tippen → „Demo ansehen“. Für alle anderen ist sie ausgeblendet.</p>
   <h4>Feedback zur App</h4><p>Nur Admins sehen unter Mehr → Feedback alle Rückmeldungen mit Namen. „Antworten“ zeigt die Antwort allen auf der Pinnwand, „Erledigt“ schiebt sie nach unten.</p>
   <h4>Updates</h4><p>Die Datenbank-Datei heißt <code>supabase/alles_in_einem_vNN.sql</code>, die Nummer ist der Stand. Es gibt immer nur die aktuelle. Kommt eine neue Nummer, diese Datei <b>vor</b> dem Mergen komplett im Supabase SQL Editor ausführen. Sie darf beliebig oft laufen, vorhandene Daten bleiben erhalten. Welcher Stand in Supabase läuft, steht unter Einstellungen → Version. Fehlt ein Update, zeigt die App dem Admin oben in den Einstellungen einen Hinweis.</p>
   </div>
@@ -1236,7 +1299,10 @@ function viewSettings() {
       <form data-form="myemail" style="margin-top:14px"><label class="f"><span>E-Mail</span><input type="email" name="email" required value="${esc(S.user.email || "")}" ${S.be.kind === "demo" ? "readonly" : ""}></label>
       ${S.be.kind === "demo" ? "" : `<button class="btn sm ghost">E-Mail ändern</button><div class="hint">Du bekommst einen Bestätigungslink an die neue Adresse.</div>`}</form>
       <div class="btns"><button class="btn ghost" data-act="changePw" ${S.be.kind === "demo" ? "disabled" : ""}>Passwort ändern</button>
-      <button class="btn ghost" data-act="logout">Abmelden</button></div></div>`;
+      <button class="btn ghost" data-act="logout">Abmelden</button></div></div>
+    <h2>Trainingstagebuch</h2><div class="card">
+      <label class="opt" style="margin-bottom:0"><input type="checkbox" data-change="diaryToggle" ${S.me.diary ? "checked" : ""}><span><b>Trainingstagebuch nutzen</b><span class="small muted">Halte zu jedem Trainingstag fest, wie es lief, wie du dich gefühlt hast und welche Gewichte du bewegt hast. Das siehst nur du – auch Trainer und Admins nicht.</span></span></label>
+      <div class="hint">Zeiten bei Tempoläufen kannst du unabhängig davon immer eintragen (im Trainingsplan beim jeweiligen Tag). Die sieht auch dein Trainer.</div></div>`;
   if (isStaff()) {
     const tpl = s.session_template || [];
     html += `<h2>Trainingspläne</h2><div class="card">
@@ -1281,7 +1347,7 @@ function viewSettings() {
   }
   if (isAdmin()) {
     html += `<div class="card"><h3>Backup</h3>
-      <p class="small muted">Nur für Admins. Sichert Einstellungen, Trainingsgruppen, Rollen, Pläne, Übungen, Termine und Zu-/Absagen als Datei. Videos sind nicht enthalten. Beim Wiederherstellen werden diese Werte zurückgeschrieben; Konten werden dabei weder angelegt noch gelöscht.</p>
+      <p class="small muted">Nur für Admins. Sichert Einstellungen, Trainingsgruppen, Rollen, Pläne, Übungen, Termine, Zu-/Absagen, Testwerte und Laufzeiten als Datei. Videos und die privaten Trainingstagebücher sind nicht enthalten. Beim Wiederherstellen werden diese Werte zurückgeschrieben; Konten werden dabei weder angelegt noch gelöscht.</p>
       <div class="btns"><button class="btn" data-act="backup">Backup herunterladen</button>
       <button class="btn ghost" data-act="restore">Wiederherstellen …</button></div>
       ${LS.get("la_last_backup", null) ? `<div class="hint">Letztes Backup von diesem Gerät: ${new Date(LS.get("la_last_backup")).toLocaleString("de-DE")}</div>` : ""}
@@ -1460,7 +1526,7 @@ function testRows(u) {
       const rows = resultsOf(u, t.id), last = rows[rows.length - 1], best = bestOf(t, rows), n = normFor(t, u);
       const sideTxt = last && t.sides ? ` <span class="muted small">(L ${fmtNum(last.value_left, t.unit)} · R ${fmtNum(last.value_right, t.unit)})</span>` : "";
       return `<button class="row" data-act="testOpen" data-uid="${esc(u)}" data-tid="${esc(t.id)}">
-        <span class="grow"><span class="name">${esc(t.name)}${t.entry === "self" ? "" : ' <span class="muted small">· Trainer</span>'}</span>
+        <span class="grow"><span class="name">${esc(t.name)}${t.entry === "self" ? "" : ' <span class="muted small">· trägt der Trainer ein</span>'}</span>
         <span class="meta">${last ? `${dm(last.test_date)} · ${rows.length > 1 && best !== last ? "Bestwert " + esc(fmtVal(best.value, t.unit)) : rows.length + " Messung" + (rows.length > 1 ? "en" : "")}` : (n ? "noch kein Wert" : "&nbsp;")}${n ? ` · Norm ${esc(fmtVal(n.value, t.unit))}` : ""}</span></span>
         <span class="val">${last ? esc(fmtVal(last.value, t.unit)) + sideTxt : "–"}</span>${normBadge(t, last && last.value, n)}<span class="chev">${ICON.chev}</span></button>`;
     }).join("");
@@ -1468,24 +1534,31 @@ function testRows(u) {
 }
 function viewLeistung() {
   const staff = isStaff();
-  const segs = staff ? [["overview", "Übersicht"], ["enter", "Eintragen"], ...(trainsP(S.me) ? [["mine", "Ich"]] : []), ["comps", "Wettkämpfe"], ["setup", "Normen"]] : [["mine", "Meine Werte"], ["comps", "Wettkämpfe"]];
+  const dia = S.me.diary ? [["diary", "Tagebuch"]] : [];
+  const segs = staff ? [["overview", "Übersicht"], ["enter", "Tests"], ["times", "Zeiten"], ...(trainsP(S.me) ? [["mine", "Ich"]] : []), ...dia, ["comps", "Wettkämpfe"], ["setup", "Normen"]]
+    : [["mine", "Übersicht"], ["times", "Zeiten"], ...dia, ["comps", "Wettkämpfe"]];
   if (!segs.some(([v]) => v === S.perfView)) S.perfView = segs[0][0];
-  let html = `<div class="seg" style="margin-bottom:14px">${segs.map(([v, l]) => `<button data-act="perfView" data-v="${v}" aria-pressed="${S.perfView === v}">${l}</button>`).join("")}</div>`;
+  let html = `<div class="seg ${segs.length > 4 ? "scroll" : ""}" style="margin-bottom:14px">${segs.map(([v, l]) => `<button data-act="perfView" data-v="${v}" aria-pressed="${S.perfView === v}">${l}</button>`).join("")}</div>`;
   if (S.perfView === "mine") {
     const inj = currentInjury(S.me.id);
     if (inj) html += `<div class="notice"><div class="grow"><b>Als verletzt eingetragen</b> seit ${dm(inj.start_date)}${inj.note ? " – " + esc(inj.note) : ""}${inj.exclude_tests ? "<div class='small muted'>Fehlende Tests werden nicht angerechnet.</div>" : ""}</div></div>`;
     if (trainsP(S.me)) html += myAttendanceCard();
     if (!infoOf(S.me.id).sex && S.norms.length) html += `<p class="small muted">Für den Abgleich mit den Normen trägt dein Trainer noch ein, ob für dich die Normen der Jungs oder der Mädels gelten.</p>`;
-    html += `<div class="card flush">${testRows(S.me.id)}</div><p class="small muted" style="margin:8px 4px">Krafttests trägst du selbst ein (Wert antippen). Sprint- und Sprungtests trägt der Trainer ein. Deine Werte sehen nur du und die Trainer.</p>`;
+    const own = S.tests.some(t => t.active && mayEnterTest(t, S.me.id));
+    html += `<h2>Testwerte</h2>${own ? `<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="myTests">Testwerte eintragen</button></div>` : ""}
+      <div class="card flush">${testRows(S.me.id) || `<div class="row muted">Noch keine Tests angelegt.</div>`}</div>
+      <p class="small muted" style="margin:8px 4px">Du trägst deine Werte selbst ein – alle auf einmal über „Testwerte eintragen“ oder einzeln (Test antippen). Der Trainer kann Werte korrigieren; korrigierte Werte kannst du nicht mehr ändern. Deine Werte sehen nur du und die Trainer.</p>`;
     return html;
   }
+  if (S.perfView === "times") return html + viewTimes();
+  if (S.perfView === "diary") return html + viewDiary();
   if (S.perfView === "comps") return html + viewComps();
   if (S.perfView === "setup") return html + viewNormSetup();
   if (S.perfView === "enter") return html + viewEnter();
   return html + viewOverview();
 }
-// Fließende Farbskala, streng: unter 50 % rot, 65 % orange, 80 % gelb, erst ab 90 % hellgrün, 100 % dunkelgrün
-const RATE_STOPS = [[0, [208, 59, 59]], [50, [208, 59, 59]], [65, [236, 131, 90]], [80, [250, 178, 25]], [90, [150, 200, 90]], [100, [24, 120, 56]]];
+// Fließende Farbskala: bis 40 % rot, 60 % orange, 70 % gelb, ab 80 % grün, 100 % dunkelgrün
+const RATE_STOPS = [[0, [208, 59, 59]], [40, [208, 59, 59]], [60, [236, 131, 90]], [70, [245, 185, 40]], [80, [92, 172, 78]], [100, [24, 120, 56]]];
 function rateColor(r) {
   if (r == null) return "var(--line)";
   r = Math.max(0, Math.min(100, r));
@@ -1495,7 +1568,7 @@ function rateColor(r) {
 }
 const rateDot = r => `<i class="ratedot" style="background:${rateColor(r)}"></i>`;
 const rateBar = (r, big) => `<span class="bar${big ? " big" : ""}" aria-hidden="true"><i style="width:${r ?? 0}%;background:${rateColor(r)}"></i></span>`;
-const RATE_LEGEND = `<div class="ratelegend small muted"><span class="rategrad" aria-hidden="true"></span><span class="rateticks"><span>0 %</span><span>50</span><span>65</span><span>80</span><span>100 %</span></span></div>`;
+const RATE_LEGEND = `<div class="ratelegend small muted"><span class="rategrad" aria-hidden="true"></span><span class="rateticks"><span>0 %</span><span>40</span><span>60</span><span>80</span><span>100 %</span></span></div>`;
 // Eigene Trainingsbeteiligung für Athleten
 function myAttendanceCard() {
   if (!S.stats.loaded || S.stats.from !== addDays(todayIso(), -STAT_RANGES[S.statRange][1])) {
@@ -1505,9 +1578,12 @@ function myAttendanceCard() {
   const a = attendanceStats(S.me.id, S.stats.sessions, S.stats.att);
   const seg = Object.entries(STAT_RANGES).map(([k, [l]]) => `<button data-act="statRange" data-v="${k}" aria-pressed="${S.statRange === k}">${l}</button>`).join("");
   return `<h2>Deine Trainingsbeteiligung</h2><div class="card myatt"><div class="seg" style="margin-bottom:12px">${seg}</div>
-    <div class="myrate"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span class="small muted">${a.counted ? `${a.attended} von ${a.counted} Trainings da` : "Noch keine gezählten Trainings"}</span></div>
+    <div class="stats">
+      <div class="stat"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span>Beteiligung</span></div>
+      <div class="stat"><b>${a.counted ? `${a.attended}/${a.counted}` : "–"}</b><span>Trainings da</span></div>
+      <div class="stat ${a.late ? "warn" : ""}"><b>${a.late}</b><span>${a.late === 1 ? "Verspätung" : "Verspätungen"}</span></div></div>
     ${rateBar(a.rate, true)}
-    <p class="small muted" style="margin:10px 0 0">${[a.late && a.late + "× zu spät", a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Gezählt werden die gemeinsamen Trainings, bei denen du zugesagt hast und da warst."}</p></div>`;
+    <p class="small muted" style="margin:10px 0 0">${[a.noShow && a.noShow + "× zugesagt, aber nicht erschienen", a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Gezählt werden die gemeinsamen Trainings, bei denen du zugesagt hast und da warst. Verspätungen trägt der Trainer ein."}</p></div>`;
 }
 // „2× Krank, 1× Urlaub“ – häufigster Grund zuerst
 const reasonSummary = a => Object.entries(a.reasons).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${v}× ${esc(REASONS[k] || (k === "unbekannt" || k === "ohne Angabe" ? "ohne Grund" : k))}`).join(", ");
@@ -1521,23 +1597,24 @@ function viewOverview() {
   const rated = rows.filter(r => r.a.rate != null);
   const avg = rated.length ? Math.round(rated.reduce((s, r) => s + r.a.rate, 0) / rated.length) : null;
   const metAll = rows.filter(r => r.n.total && r.n.met === r.n.total && !r.n.missing).length;
-  const sorted = rows.sort((a, b) => S.statSort === "rate" ? (b.a.rate ?? -1) - (a.a.rate ?? -1) : S.statSort === "norm" ? (b.n.total ? b.n.met / b.n.total : -1) - (a.n.total ? a.n.met / a.n.total : -1) : byName(a.p, b.p));
+  const lateAll = rows.reduce((n, r) => n + r.a.late, 0);
+  const sorted = rows.sort((a, b) => S.statSort === "rate" ? (b.a.rate ?? -1) - (a.a.rate ?? -1) : S.statSort === "late" ? b.a.late - a.a.late || byName(a.p, b.p) : S.statSort === "norm" ? (b.n.total ? b.n.met / b.n.total : -1) - (a.n.total ? a.n.met / a.n.total : -1) : byName(a.p, b.p));
   const seg = Object.entries(STAT_RANGES).map(([k, [l]]) => `<button data-act="statRange" data-v="${k}" aria-pressed="${S.statRange === k}">${l}</button>`).join("");
   return `<div class="seg" style="margin-bottom:12px">${seg}</div>
-    <div class="stats" style="margin-bottom:12px">
-      <div class="stat"><b>${rateDot(avg)}${avg == null ? "–" : avg + " %"}</b><span>Ø Trainingsbeteiligung</span></div>
-      <div class="stat"><b>${metAll}/${rows.length}</b><span>erfüllen alle Normen</span></div>
+    <div class="stats four" style="margin-bottom:12px">
+      <div class="stat"><b>${rateDot(avg)}${avg == null ? "–" : avg + " %"}</b><span>Ø Beteiligung</span></div>
+      <div class="stat ${lateAll ? "warn" : ""}"><b>${lateAll}</b><span>Verspätungen</span></div>
+      <div class="stat"><b>${metAll}/${rows.length}</b><span>alle Normen erfüllt</span></div>
       <div class="stat"><b>${rows.filter(r => r.inj).length}</b><span>verletzt</span></div></div>
-    <div class="sortrow small muted">Sortieren: ${[["name", "Name"], ["rate", "Beteiligung"], ["norm", "Normen"]].map(([k, l]) => `<button class="linkbtn small" data-act="statSort" data-v="${k}" ${S.statSort === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>
+    <div class="sortrow small muted">Sortieren: ${[["name", "Name"], ["rate", "Beteiligung"], ["late", "Verspätungen"], ["norm", "Normen"]].map(([k, l]) => `<button class="linkbtn small" data-act="statSort" data-v="${k}" ${S.statSort === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>
     <div class="card flush overview">${sorted.map(({ p, a, n, inj }) => `<button class="row" data-act="athleteOpen" data-id="${esc(p.id)}">
-      <span class="grow"><span class="name">${esc(p.display_name)} ${inj ? '<span class="chip off">verletzt</span>' : ""}</span>
-      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.flipped ? ` · ${a.flipped}× umentschieden` : ""}${a.late ? ` · ${a.late}× zu spät` : ""}</span>
-
+      <span class="grow"><span class="name">${esc(p.display_name)} ${inj ? '<span class="chip off">verletzt</span>' : ""}${a.late ? ` <span class="chip warnc">${a.late}× zu spät</span>` : ""}</span>
+      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.noShow ? ` · ${a.noShow}× nicht erschienen` : ""}${a.flipped ? ` · ${a.flipped}× umentschieden` : ""}</span>
       ${rateBar(a.rate, true)}</span>
       <span class="statcol"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span class="small muted">${n.total || n.missing ? `Normen ${n.met}/${n.total + n.missing}` : "keine Norm"}</span></span>
       <span class="chev">${ICON.chev}</span></button>`).join("") || `<div class="row muted">Noch keine Athleten</div>`}</div>
     ${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Normen: zuletzt gemessener Wert je Test.</p>`;
+    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
 function viewEnter() {
   const tests = S.tests.filter(t => t.active);
@@ -1566,7 +1643,7 @@ function viewNormSetup() {
       return `<div class="subhead">${CAT_LABEL[c]}</div>` + tests.map(t => {
         const ns = S.norms.filter(n => n.test_id === t.id);
         return `<button class="row" data-act="testTypeOpen" data-id="${esc(t.id)}"><span class="grow"><span class="name">${esc(t.name)} ${t.active ? "" : '<span class="chip">inaktiv</span>'}</span>
-          <span class="meta">${esc(t.unit || "ohne Einheit")} · ${t.better === "lower" ? "weniger ist besser" : "mehr ist besser"} · ${t.entry === "self" ? "Athlet trägt ein" : "Trainer trägt ein"}${t.sides ? " · links/rechts" : ""}</span>
+          <span class="meta">${esc(t.unit || "ohne Einheit")} · ${t.better === "lower" ? "weniger ist besser" : "mehr ist besser"} · ${t.entry === "self" ? "Athlet trägt selbst ein" : "nur Trainer trägt ein"}${t.sides ? " · links/rechts" : ""}</span>
           ${ns.length ? `<span class="meta">${ns.map(n => `${n.sex === "m" ? "Jungs" : "Mädels"}${n.group_id ? " (" + esc(groupName(n.group_id) || "?") + ")" : ""} ${esc(fmtNum(n.value, t.unit))}`).join(" · ")}</span>` : ""}</span><span class="chev">${ICON.chev}</span></button>`;
       }).join("");
     }).join("")}</div>
@@ -1659,6 +1736,374 @@ function pendingInvites() {
   return S.compEntries.filter(c => c.user_id === S.me.id && c.status === "angefragt").map(c => S.calendar.find(e => e.id === c.entry_id)).filter(e => e && (e.end_date || e.start_date) >= todayIso());
 }
 
+
+/* ───────────── Laufzeiten (Tempoläufe) und Trainingstagebuch ───────────── */
+const TEMPO_RE = /tempo|\btl\b|intervall/i;
+const tempoItems = d => (d && d.items || []).filter(it => TEMPO_RE.test(it.text) && !itemKind(it.text));
+const isTempoDay = d => !!d && (tempoItems(d).length > 0 || TEMPO_RE.test(d.title || ""));
+// „6 × 120 m“ → [120 ×6] · „2 × 5 × 60 m“ → 10× 60 · „150/200/300“ → je ein Lauf · „2 × 200/150/100“ → 6 Läufe
+function parseRuns(str) {
+  const t = PlanFormat.tidy(String(str || "").replace(/[()]/g, " "));
+  const m = t.match(/^((?:\d{1,2} × ?)*)(\d{2,4}(?:[\/–]\d{2,4})*)(?: ?m\b)?(?! ?(?:min|s|sek|kg|cm|wdh)\b)(?![\d,.])/i);
+  if (!m) return [];
+  const mult = (m[1].match(/\d+/g) || []).map(Number).reduce((a, b) => a * b, 1);
+  const list = m[2].split(/[\/–]/).map(Number);
+  if (!mult || list.some(d => d < 20 || d > 5000)) return [];
+  const out = [];
+  for (let i = 0; i < mult && out.length < 40; i++) out.push(...list);
+  return out.slice(0, 40);
+}
+function runSpec(it) {
+  const rx = PlanFormat.formatRx(it.details, it.text);
+  for (const src of [rx.main, ...(it.details || [])]) { const r = parseRuns(src); if (r.length) return r; }
+  return [];
+}
+// Der Tag aus dem Blatt, das gerade im Wochenplan gewählt ist (sonst das eigene)
+function planDay(date) {
+  const plan = planForWeek(mondayOf(date)), sheets = plan && S.sheetCache[plan.id];
+  const sh = sheets && sheets.length ? defaultSheet(sheets) : null;
+  return sh ? (sh.data.days || []).find(x => x.day === dowOf(date)) || null : null;
+}
+// Zeit kurz: 14,2 · 14,25 · 1:05,3
+function fmtT(v) {
+  v = Number(v); if (!isFinite(v)) return "–";
+  const trim = x => x.toFixed(2).replace(/0$/, "").replace(".", ",");
+  if (v >= 60) { const m = Math.floor(v / 60), r = v - m * 60; return `${m}:${(r < 10 ? "0" : "") + trim(r)}`; }
+  return trim(v);
+}
+// Durchschnitte immer mit zwei Nachkommastellen
+const fmtT2 = v => { v = Number(v); if (!isFinite(v)) return "–"; if (v >= 60) { const m = Math.floor(v / 60), r = v - m * 60; return `${m}:${r.toFixed(2).padStart(5, "0").replace(".", ",")}`; } return v.toFixed(2).replace(".", ","); };
+const cleanRuns = runs => (Array.isArray(runs) ? runs : []).map(r => ({ d: Number(r && r.d) || 0, t: Number(r && r.t) })).filter(r => isFinite(r.t) && r.t > 0);
+function runsText(runs) {
+  const rs = cleanRuns(runs); if (!rs.length) return "";
+  if (rs.every(r => r.d === rs[0].d)) return `${rs[0].d ? rs[0].d + " m: " : ""}${rs.map(r => fmtT(r.t)).join(" · ")}`;
+  return rs.map(r => `${r.d ? r.d + " m " : ""}${fmtT(r.t)}`).join(" · ");
+}
+const avgOf = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+// Je Strecke: alle Läufe, Bestzeit und die einzelnen Trainings (älteste zuerst)
+function distStats(logs) {
+  const m = new Map();
+  logs.slice().sort((a, b) => a.log_date.localeCompare(b.log_date) || String(a.created_at).localeCompare(String(b.created_at))).forEach(l => {
+    const by = {};
+    cleanRuns(l.runs).forEach(r => { if (r.d) (by[r.d] = by[r.d] || []).push(r.t); });
+    Object.entries(by).forEach(([d, times]) => {
+      d = Number(d);
+      const e = m.get(d) || { d, n: 0, best: null, all: [], sessions: [] };
+      e.n += times.length; e.all.push(...times);
+      const b = Math.min(...times); if (e.best == null || b < e.best) { e.best = b; e.bestDate = l.log_date; }
+      e.sessions.push({ id: l.id, date: l.log_date, title: l.title, note: l.note, times, best: b, avg: avgOf(times) });
+      m.set(d, e);
+    });
+  });
+  return [...m.values()].sort((a, b) => a.d - b.d);
+}
+const myLogs = (u, date) => S.runLogs.filter(r => r.user_id === u && (!date || r.log_date === date));
+const diaryOf = date => S.diary.find(e => e.user_id === S.me.id && e.entry_date === date) || null;
+const FEEL = ["", "sehr schlecht", "schlecht", "okay", "gut", "sehr gut"];
+
+// Knöpfe unten im aufgeklappten Tag: Zeiten (nur an Tagen mit Tempoläufen) und Tagebuch (nur wenn eingeschaltet)
+function dayTools(d, date) {
+  if (date > todayIso()) return "";
+  const tempo = isTempoDay(d), mine = myLogs(S.me.id, date), btns = [];
+  let sum = "";
+  if (trainsP(S.me) && (tempo || mine.length)) {
+    sum = mine.map(r => `<div class="small mytimes"><b>Deine Zeiten</b> ${esc(runsText(r.runs))}</div>`).join("");
+    btns.push(`<button class="btn sm ghost" data-act="timesOpen" data-date="${date}">${ICON.clock}${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button>`);
+  }
+  if (isStaff() && tempo) {
+    const n = new Set(S.runLogs.filter(r => r.log_date === date).map(r => r.user_id)).size;
+    btns.push(`<button class="btn sm ghost" data-act="timesDay" data-date="${date}">Zeiten der Gruppe${n ? ` (${n})` : ""}</button>`);
+  }
+  if (S.me.diary) btns.push(`<button class="btn sm ghost" data-act="diaryOpen" data-date="${date}">${diaryOf(date) ? "Tagebuch ✓" : "Tagebuch"}</button>`);
+  return btns.length ? `${sum}<div class="daytools">${btns.join("")}</div>` : "";
+}
+
+/* ───── Zeiten eintragen ───── */
+const runRow = (r, i) => `<div class="runrow" data-run><span class="runno"></span>
+  <input type="text" inputmode="numeric" name="d" value="${r.d ? esc(r.d) : ""}" placeholder="Strecke" aria-label="Strecke in Metern"><span class="muted small">m</span>
+  <input type="text" inputmode="decimal" name="t" value="${r.t ? esc(fmtT(r.t)) : ""}" placeholder="Zeit" aria-label="Zeit" autocomplete="off"><span class="muted small">s</span>
+  <button type="button" class="iconbtn" data-act="runRemove" aria-label="Lauf entfernen">${ICON.x}</button></div>`;
+function timesSheet(date, id, uidFor) {
+  const u = uidFor || S.me.id, own = u === S.me.id;
+  const log = id ? S.runLogs.find(r => r.id === id) : myLogs(u, date)[0] || null;
+  if (log) date = log.log_date;
+  const d = planDay(date), tempo = tempoItems(d);
+  let rows = log ? cleanRuns(log.runs) : [];
+  let title = log ? log.title : "Tempoläufe";
+  if (!log) {
+    tempo.forEach(it => runSpec(it).forEach(m => rows.push({ d: m, t: null })));
+    if (tempo[0]) title = PlanFormat.formatRx(tempo[0].details, tempo[0].text).title || title;
+    if (!rows.length) rows = [{ d: null, t: null }, { d: null, t: null }, { d: null, t: null }];
+  }
+  const planLine = tempo.map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return [rx.main, ...rx.rest, ...rx.targets.map(x => `${x.who} ${x.value}`)].filter(Boolean).join(" · "); }).filter(Boolean).join(" | ");
+  sheet(`<h3>${log ? "Zeiten ändern" : "Zeiten eintragen"}</h3>
+    <p class="small muted">${own ? "" : `<b>${esc((person(u) || {}).display_name || "?")}</b> · `}${planLine ? `Im Plan: ${esc(planLine)}` : "Trag Strecke und Zeit je Lauf ein."}</p>
+    <form data-form="times" data-id="${esc(log ? log.id : "")}" data-uid="${esc(u)}">
+      <div class="two"><label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}"></label>
+      <label class="f"><span>Was</span><input type="text" name="title" maxlength="120" value="${esc(title)}"></label></div>
+      <div class="runs" id="runs">${rows.map(runRow).join("")}</div>
+      <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="runAdd">+ Lauf</button></div>
+      <label class="f" style="margin-top:12px"><span>Bemerkung <span class="muted">(freiwillig, sieht auch der Trainer)</span></span><input type="text" name="note" maxlength="300" value="${esc(log ? log.note : "")}" placeholder="z. B. Spikes, Gegenwind"></label>
+      <div class="hint">Zeiten wie 14,2 oder 1:05,3. Felder ohne Zeit werden nicht gespeichert. ${own ? "Deine Zeiten sehen nur du und die Trainer." : ""}</div>
+      <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
+    ${log ? `<div class="btns"><button class="btn danger block" data-act="timesDelete" data-id="${esc(log.id)}">Eintrag löschen</button></div>` : ""}`);
+}
+// Trainer: alle Zeiten eines Trainingstags
+function timesDaySheet(date) {
+  const logs = S.runLogs.filter(r => r.log_date === date);
+  const rows = logs.map(l => { const rs = cleanRuns(l.runs), same = rs.length && rs.every(r => r.d === rs[0].d); return { l, p: person(l.user_id), avg: same ? avgOf(rs.map(r => r.t)) : null, best: rs.length ? Math.min(...rs.map(r => r.t)) : null }; })
+    .sort((a, b) => (a.avg ?? 1e9) - (b.avg ?? 1e9) || byName(a.p || {}, b.p || {}));
+  const have = new Set(logs.map(l => l.user_id));
+  const missing = trainees().filter(p => !have.has(p.id) && !injuredOn(p.id, date, "exclude_attendance")).sort(byName);
+  sheet(`<h3>Zeiten der Gruppe</h3><p class="small muted">${fmtLong(date)}${logs[0] && logs[0].title ? " · " + esc(logs[0].title) : ""}</p>
+    ${rows.length ? `<div class="card flush">${rows.map(({ l, p, avg }) => `<button class="row timesrow" data-act="timesEdit" data-id="${esc(l.id)}">
+      <span class="grow"><span class="name">${esc(p ? p.display_name : "?")}</span><span class="meta wrap">${esc(runsText(l.runs))}${l.note ? ` – ${esc(l.note)}` : ""}</span></span>
+      ${avg != null ? `<span class="statcol"><b>${esc(fmtT2(avg))}</b><span class="small muted">Schnitt</span></span>` : ""}<span class="chev">${ICON.chev}</span></button>`).join("")}</div>`
+      : `<p class="muted small">Für diesen Tag hat noch niemand Zeiten eingetragen.</p>`}
+    ${missing.length ? `<p class="small muted" style="margin-top:10px"><b>Noch nichts eingetragen:</b> ${missing.map(p => esc(p.display_name)).join(", ")}</p>` : ""}
+    <p class="small muted">Eintrag antippen, um ihn zu korrigieren.</p>
+    <div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
+}
+// Verlauf einer Strecke für eine Person
+function distSheet(u, d) {
+  const st = distStats(myLogs(u)).find(x => x.d === Number(d)), p = person(u);
+  if (!st) return;
+  const test = { name: `${st.d} m`, unit: "s", better: "lower" };
+  sheet(`<h3>${st.d} m</h3><p class="small muted">${u !== S.me.id ? esc(p ? p.display_name : "?") + " · " : ""}Bestzeit je Training im Verlauf</p>
+    ${lineChart(test, st.sessions.map(x => ({ test_date: x.date, value: x.best })), null)}
+    <div class="stats" style="margin-bottom:12px"><div class="stat"><b>${esc(fmtT(st.best))}</b><span>Bestzeit · ${dm(st.bestDate)}</span></div>
+      <div class="stat"><b>${esc(fmtT2(avgOf(st.all)))}</b><span>Schnitt aller Läufe</span></div><div class="stat"><b>${st.n}</b><span>Läufe</span></div></div>
+    <div class="card flush"><div class="subhead">Trainings</div>${st.sessions.slice().reverse().map(x => `<div class="row"><span class="grow"><span class="name">${fmtDay(x.date)}${x.best === st.best ? ' <span class="chip solid">Bestzeit</span>' : ""}</span>
+      <span class="meta wrap">${x.times.map(fmtT).map(esc).join(" · ")}${x.note ? ` – ${esc(x.note)}` : ""}</span></span><span class="statcol"><b>${esc(fmtT2(x.avg))}</b><span class="small muted">Schnitt</span></span></div>`).join("")}</div>
+    <div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
+}
+
+/* ───── Zeiten: Übersicht ───── */
+function myTimesHtml(u) {
+  const logs = myLogs(u), stats = distStats(logs);
+  let html = `<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="timesOpen" data-date="${todayIso()}">+ Zeiten eintragen</button></div>`;
+  if (!logs.length) return html + `<div class="card muted">Noch keine Zeiten. An Tagen mit Tempoläufen findest du im Trainingsplan beim aufgeklappten Tag den Knopf „Zeiten eintragen“ – die Strecken sind dann schon ausgefüllt.</div>`;
+  html += `<h2>Nach Strecke</h2><div class="card flush">${stats.map(st => { const last = st.sessions[st.sessions.length - 1]; return `<button class="row" data-act="distOpen" data-uid="${esc(u)}" data-d="${st.d}">
+    <span class="grow"><span class="name">${st.d} m</span><span class="meta">${st.n} ${st.n === 1 ? "Lauf" : "Läufe"} · zuletzt ${dm(last.date)}: Ø ${esc(fmtT2(last.avg))}</span></span>
+    <span class="statcol"><b>${esc(fmtT(st.best))}</b><span class="small muted">Bestzeit</span></span><span class="chev">${ICON.chev}</span></button>`; }).join("") || `<div class="row muted small">Trag bei den Läufen die Strecke ein, dann erscheint hier die Auswertung.</div>`}</div>
+    <h2>Einträge</h2><div class="card flush">${logs.slice().sort((a, b) => b.log_date.localeCompare(a.log_date)).slice(0, 40).map(l => `<button class="row timesrow" data-act="timesEdit" data-id="${esc(l.id)}">
+      <span class="grow"><span class="name">${fmtDay(l.log_date)}${l.title ? ` <span class="muted small">· ${esc(l.title)}</span>` : ""}</span><span class="meta wrap">${esc(runsText(l.runs))}${l.note ? ` – ${esc(l.note)}` : ""}</span></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
+    <p class="small muted" style="margin:8px 4px">Deine Zeiten sehen nur du und die Trainer.</p>`;
+  return html;
+}
+function viewTimes() {
+  if (!isStaff()) return myTimesHtml(S.me.id);
+  const views = [["day", "Nach Training"], ["dist", "Nach Strecke"], ...(trainsP(S.me) ? [["mine", "Meine"]] : [])];
+  if (!views.some(([v]) => v === S.timesView)) S.timesView = "day";
+  let html = `<div class="sortrow small muted">${views.map(([k, l]) => `<button class="linkbtn small" data-act="timesView" data-v="${k}" ${S.timesView === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>`;
+  if (S.timesView === "mine") return html + myTimesHtml(S.me.id);
+  const team = new Set(trainees().map(p => p.id));
+  if (S.timesView === "day") {
+    const days = {};
+    S.runLogs.forEach(l => (days[l.log_date] = days[l.log_date] || []).push(l));
+    const keys = Object.keys(days).sort().reverse().slice(0, 40);
+    return html + (keys.length ? `<div class="card flush">${keys.map(k => { const ls = days[k], n = new Set(ls.map(l => l.user_id)).size, titles = [...new Set(ls.map(l => l.title).filter(Boolean))].slice(0, 2).join(", ");
+      const all = ls.flatMap(l => cleanRuns(l.runs)), ds = [...new Set(all.map(r => r.d).filter(Boolean))].sort((a, b) => a - b);
+      return `<button class="row" data-act="timesDay" data-date="${k}"><span class="grow"><span class="name">${fmtDay(k)}${titles ? ` <span class="muted small">· ${esc(titles)}</span>` : ""}</span>
+        <span class="meta">${n} von ${team.size} eingetragen${ds.length ? " · " + ds.slice(0, 5).map(x => x + " m").join(", ") : ""}</span></span><span class="chev">${ICON.chev}</span></button>`; }).join("")}</div>
+      <p class="small muted" style="margin:8px 4px">Die Athleten tragen ihre Zeiten nach Tempoläufen selbst ein (Trainingsplan → Tag aufklappen → „Zeiten eintragen“). Andere Athleten sehen die Zeiten nicht.</p>`
+      : `<div class="card muted">Noch keine Zeiten. Die Athleten tragen sie nach Tempoläufen selbst ein: Trainingsplan → Tag aufklappen → „Zeiten eintragen“.</div>`);
+  }
+  // Nach Strecke: Bestzeit und Schnitt je Athlet im gewählten Zeitraum
+  const from = addDays(todayIso(), -STAT_RANGES[S.timesRange][1]);
+  const logs = S.runLogs.filter(l => l.log_date >= from);
+  const count = {};
+  logs.forEach(l => cleanRuns(l.runs).forEach(r => { if (r.d) count[r.d] = (count[r.d] || 0) + 1; }));
+  const dists = Object.keys(count).map(Number).sort((a, b) => a - b);
+  const seg = `<div class="seg" style="margin-bottom:12px">${Object.entries(STAT_RANGES).map(([k, [l]]) => `<button data-act="timesRange" data-v="${k}" aria-pressed="${S.timesRange === k}">${l}</button>`).join("")}</div>`;
+  if (!dists.length) return html + seg + `<div class="card muted">In diesem Zeitraum gibt es keine Zeiten.</div>`;
+  const cur = dists.includes(Number(S.timesDist)) ? Number(S.timesDist) : dists.slice().sort((a, b) => count[b] - count[a])[0];
+  const byUser = {};
+  logs.forEach(l => (byUser[l.user_id] = byUser[l.user_id] || []).push(l));
+  const table = Object.entries(byUser).map(([u, ls]) => ({ u, p: person(u), st: distStats(ls).find(x => x.d === cur) })).filter(x => x.st).sort((a, b) => a.st.best - b.st.best);
+  return html + seg + `<div class="chips">${dists.map(x => `<button class="chipbtn" data-act="timesDist" data-d="${x}" aria-pressed="${x === cur}">${x} m</button>`).join("")}</div>
+    <div class="card flush">${table.map(({ u, p, st }, i) => `<button class="row" data-act="distOpen" data-uid="${esc(u)}" data-d="${cur}"><span class="rank">${i + 1}</span>
+      <span class="grow"><span class="name">${esc(p ? p.display_name : "?")}</span><span class="meta">Ø ${esc(fmtT2(avgOf(st.all)))} · ${st.n} ${st.n === 1 ? "Lauf" : "Läufe"}</span></span>
+      <span class="statcol"><b>${esc(fmtT(st.best))}</b><span class="small muted">Bestzeit</span></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
+    <p class="small muted" style="margin:8px 4px">Sortiert nach Bestzeit über ${cur} m. Antippen zeigt den Verlauf.</p>`;
+}
+
+/* ───── Trainingstagebuch (privat) ───── */
+function lastWeight(name, before) {
+  const k = norm(name); if (!k) return null;
+  for (const e of S.diary.filter(x => x.user_id === S.me.id && x.entry_date < before).sort((a, b) => b.entry_date.localeCompare(a.entry_date))) {
+    const w = (e.weights || []).find(x => norm(x.name) === k && x.kg != null && x.kg !== "");
+    if (w) return { kg: w.kg, reps: w.reps, date: e.entry_date };
+  }
+  return null;
+}
+const weightHint = (name, before) => { const l = lastWeight(name, before); return l ? `zuletzt ${fmtNum(l.kg, "kg")} kg${l.reps ? " · " + l.reps : ""} am ${dm(l.date)}` : ""; };
+const weightRow = (w, date) => `<div class="wrow" data-w><input type="text" name="wn" maxlength="60" list="wnames" value="${esc(w.name || "")}" placeholder="Übung" aria-label="Übung" data-change="wName" data-date="${esc(date)}">
+  <input type="text" inputmode="decimal" name="wk" value="${w.kg == null || w.kg === "" ? "" : esc(fmtNum(w.kg, "kg"))}" placeholder="kg" aria-label="Gewicht in kg">
+  <input type="text" name="wr" maxlength="20" value="${esc(w.reps || "")}" placeholder="3x5" aria-label="Sätze und Wiederholungen">
+  <button type="button" class="iconbtn" data-act="wRemove" aria-label="Zeile entfernen">${ICON.x}</button><span class="whint small muted">${esc(weightHint(w.name, date))}</span></div>`;
+function diarySheet(date) {
+  date = date || todayIso();
+  const e = diaryOf(date), d = planDay(date), mine = myLogs(S.me.id, date);
+  let weights = e ? (e.weights || []) : [];
+  // Am Krafttag die Übungen aus dem Plan vorschlagen (ohne Aufwärmen)
+  if (!e && d && /kraft/i.test(d.title || "")) weights = d.items.filter(it => !itemKind(it.text) && !WARMUP_RE.test(it.text.trim())).slice(0, 14)
+    .map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return { name: rx.title || it.text, kg: null, reps: (rx.main || "").replace(/ × /g, "x").slice(0, 20) }; });
+  const names = [...new Set([...S.diary.flatMap(x => (x.weights || []).map(w => w.name)), ...S.exercises.map(x => x.abbreviation || x.name)].filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+  sheet(`<h3>Tagebuch</h3><p class="small muted">${d && d.title ? `Im Plan: ${esc(d.title)} · ` : ""}Siehst nur du.</p>
+    <form data-form="diary" data-id="${esc(e ? e.id : "")}">
+      <label class="f"><span>Tag</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="diaryDate"></label>
+      <div class="small" style="font-weight:600;margin-bottom:5px">Wie hast du dich gefühlt?</div>
+      <div class="seg" role="radiogroup" style="margin-bottom:4px">${[0, 1, 2, 3, 4, 5].map(v => `<label class="segopt"><input type="radio" name="feeling" value="${v || ""}" ${(e && e.feeling || 0) === v ? "checked" : ""}><span>${v || "–"}</span></label>`).join("")}</div>
+      <div class="hint" style="margin-bottom:12px">1 = sehr schlecht · 3 = okay · 5 = sehr gut</div>
+      <label class="f"><span>Wie lief es?</span><textarea name="note" rows="3" maxlength="2000" placeholder="z. B. Starts gut, hinten raus müde">${esc(e ? e.note : "")}</textarea></label>
+      <div class="small" style="font-weight:600;margin-bottom:5px">Gewichte <span class="muted" style="font-weight:400">(freiwillig)</span></div>
+      <div id="weights">${weights.map(w => weightRow(w, date)).join("")}</div>
+      <datalist id="wnames">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+      <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="wAdd" data-date="${esc(date)}">+ Übung</button></div>
+      <div class="hint">Zeilen ohne Gewicht werden nicht gespeichert. Ohne Zusatzgewicht: 0 eintragen.</div>
+      ${trainsP(S.me) ? `<div class="diarytimes"><div class="small" style="font-weight:600">Zeiten <span class="muted" style="font-weight:400">(sieht auch der Trainer)</span></div>
+        ${mine.map(r => `<div class="small">${esc(runsText(r.runs))}</div>`).join("") || `<div class="small muted">Keine eingetragen.</div>`}
+        <button type="button" class="linkbtn small" data-act="timesOpen" data-date="${esc(date)}">${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button></div>` : ""}
+      <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
+    ${e ? `<div class="btns"><button class="btn danger block" data-act="diaryDelete" data-id="${esc(e.id)}">Eintrag löschen</button></div>` : ""}`);
+}
+function viewDiary() {
+  const list = S.diary.filter(e => e.user_id === S.me.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date));
+  return `<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="diaryOpen" data-date="${todayIso()}">${diaryOf(todayIso()) ? "Eintrag von heute öffnen" : "+ Eintrag für heute"}</button></div>
+    ${list.length ? `<div class="card flush">${list.slice(0, 120).map(e => { const ws = (e.weights || []).filter(w => w.name), t = myLogs(S.me.id, e.entry_date);
+      const meta = [e.note, ws.length && ws.slice(0, 3).map(w => `${w.name}${w.kg != null && w.kg !== "" ? " " + fmtNum(w.kg, "kg") + " kg" : ""}`).join(", ") + (ws.length > 3 ? " …" : ""), t.length && "Zeiten: " + t.map(r => runsText(r.runs)).join("; ")].filter(Boolean).join(" · ");
+      return `<button class="row" data-act="diaryOpen" data-date="${esc(e.entry_date)}"><span class="grow"><span class="name">${fmtDay(e.entry_date)}${e.feeling ? ` <span class="chip feel f${e.feeling}">${FEEL[e.feeling]}</span>` : ""}</span>
+        <span class="meta">${esc(meta) || "&nbsp;"}</span></span><span class="chev">${ICON.chev}</span></button>`; }).join("")}</div>`
+      : `<div class="card muted">Noch keine Einträge. Du kannst auch im Trainingsplan beim jeweiligen Tag auf „Tagebuch“ tippen.</div>`}
+    <p class="small muted" style="margin:8px 4px">Dein Tagebuch siehst nur du – auch Trainer und Admins nicht. Es ist deshalb auch nicht im Backup der Gruppe enthalten; über Mehr → Einstellungen → „Meine Daten“ kannst du es exportieren. Ausschalten geht in den Einstellungen, die Einträge bleiben dabei erhalten.</p>`;
+}
+
+/* ───── Eigene Testwerte: alle Tests eines Tages auf einmal ───── */
+function myTestsSheet(date) {
+  date = date || todayIso();
+  const u = S.me.id, tests = S.tests.filter(t => t.active && mayEnterTest(t, u));
+  const inp = (name, v, t, lock) => `<input type="text" inputmode="decimal" name="${name}" value="${v == null ? "" : esc(fmtNum(v, t.unit))}" placeholder="${esc(t.unit)}" autocomplete="off" ${lock ? "disabled" : ""}>`;
+  const rows = ["sprint", "sprung", "kraft", "sonstiges"].map(c => {
+    const ts = tests.filter(t => t.category === c); if (!ts.length) return "";
+    return `<div class="subhead">${CAT_LABEL[c]}</div>` + ts.map(t => {
+      const ex = S.results.find(r => r.user_id === u && r.test_id === t.id && r.test_date === date), n = normFor(t, u);
+      const lock = !!ex && !isStaff() && ex.entered_by !== u;
+      return `<div class="row enterrow"><span class="grow"><span class="name">${esc(t.name)}</span><span class="meta">${lock ? "vom Trainer eingetragen" : [n && "Norm " + fmtVal(n.value, t.unit), t.note].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</span></span>
+        ${t.sides ? `<label class="lr">L ${inp("l_" + t.id, ex && ex.value_left, t, lock)}</label><label class="lr">R ${inp("r_" + t.id, ex && ex.value_right, t, lock)}</label>` : inp("v_" + t.id, ex && ex.value, t, lock)}</div>`;
+    }).join("");
+  }).join("");
+  sheet(`<h3>Testwerte eintragen</h3><p class="small muted">Trag ein, was du an diesem Tag getestet hast. Leere Felder werden übersprungen. Zeiten über 60 s als 1:52,30.</p>
+    <form data-form="myTests" data-date="${esc(date)}">
+      <label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="myTestsDate"></label>
+      <div class="card flush">${rows}</div>
+      <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>`);
+}
+
+const logActions = {
+  timesOpen(el) { timesSheet(el.dataset.date, null); },
+  timesEdit(el) { const l = S.runLogs.find(r => r.id === el.dataset.id); if (l) timesSheet(l.log_date, l.id, l.user_id); },
+  timesDay(el) { timesDaySheet(el.dataset.date); },
+  timesView(el) { S.timesView = el.dataset.v; render(); },
+  timesRange(el) { S.timesRange = el.dataset.v; render(); },
+  timesDist(el) { S.timesDist = Number(el.dataset.d); render(); },
+  distOpen(el) { distSheet(el.dataset.uid, el.dataset.d); },
+  runAdd() {
+    const box = $("#runs"), rows = box.querySelectorAll("[data-run]");
+    if (rows.length >= 40) return toast("Mehr als 40 Läufe passen nicht in einen Eintrag.", "error");
+    const last = rows[rows.length - 1];
+    box.insertAdjacentHTML("beforeend", runRow({ d: last ? Number(last.querySelector("[name=d]").value) || null : null, t: null }));
+    box.lastElementChild.querySelector(last && last.querySelector("[name=d]").value ? "[name=t]" : "[name=d]").focus();
+  },
+  runRemove(el) { el.closest("[data-run]").remove(); },
+  async timesDelete(el) {
+    const l = S.runLogs.find(r => r.id === el.dataset.id); if (!l) return;
+    if (!await ask("Zeiten löschen?", `Der Eintrag vom ${fmtDay(l.log_date)} wird gelöscht.`, "Löschen", true)) return timesSheet(l.log_date, l.id, l.user_id);
+    await quiet(busy(null, async () => { await S.be.removeRow("run_logs", l.id); await reloadLogs(); render(); toast("Gelöscht"); }));
+  },
+  diaryOpen(el) { diarySheet(el.dataset.date); },
+  wAdd(el) { const box = $("#weights"); if (box.children.length >= 40) return; box.insertAdjacentHTML("beforeend", weightRow({}, el.dataset.date)); box.lastElementChild.querySelector("[name=wn]").focus(); },
+  wRemove(el) { el.closest("[data-w]").remove(); },
+  async diaryDelete(el) {
+    const e = S.diary.find(x => x.id === el.dataset.id); if (!e) return;
+    if (!await ask("Eintrag löschen?", `Der Tagebuch-Eintrag vom ${fmtDay(e.entry_date)} wird gelöscht.`, "Löschen", true)) return diarySheet(e.entry_date);
+    await quiet(busy(null, async () => { await S.be.removeRow("diary_entries", e.id); await reloadLogs(); render(); toast("Gelöscht"); }));
+  },
+  myTests() { myTestsSheet(null); }
+};
+const logChanges = {
+  async diaryToggle(el) {
+    const on = el.checked;
+    try { S.me = await S.be.updateProfile(S.me.id, { diary: on }); const i = S.profiles.findIndex(p => p.id === S.me.id); if (i >= 0) S.profiles[i] = S.me;
+      toast(on ? "Tagebuch eingeschaltet – du findest es unter Leistung und im Trainingsplan" : "Tagebuch ausgeschaltet. Deine Einträge bleiben erhalten."); }
+    catch (e) { toast(deErr(e), "error"); }
+    render();
+  },
+  diaryDate(el) { if (el.value && el.value <= todayIso()) diarySheet(el.value); },
+  myTestsDate(el) { if (el.value && el.value <= todayIso()) myTestsSheet(el.value); },
+  wName(el) { const h = el.closest("[data-w]").querySelector(".whint"); if (h) h.textContent = weightHint(el.value, el.dataset.date); }
+};
+const logForms = {
+  async times(f) {
+    const runs = []; let bad = false;
+    f.querySelectorAll("[data-run]").forEach(r => {
+      const tv = r.querySelector("[name=t]").value.trim(), dv = r.querySelector("[name=d]").value.trim();
+      if (!tv) return;
+      const t = parseVal(tv), d = Math.round(Number(dv.replace(",", ".").replace(/[^\d.]/g, "")));
+      if (t == null || t <= 0 || t > 3600 || !(d >= 1 && d <= 50000)) { bad = true; return; }
+      runs.push({ d, t: Math.round(t * 100) / 100 });
+    });
+    if (bad) return toast("Bitte je Lauf die Strecke in Metern und eine Zeit wie 14,2 oder 1:05,3 eintragen.", "error");
+    if (!runs.length) return toast("Bitte mindestens eine Zeit eintragen.", "error");
+    if (f.date.value > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    const row = { user_id: f.dataset.uid, log_date: f.date.value, title: f.title.value.trim() || "Tempoläufe", runs, note: f.note.value.trim() };
+    if (f.dataset.id) row.id = f.dataset.id;
+    await S.be.saveRow("run_logs", row); await reloadLogs(); closeSheet(); render(); toast("Zeiten gespeichert");
+  },
+  async diary(f) {
+    const weights = []; let bad = false;
+    f.querySelectorAll("[data-w]").forEach(r => {
+      const name = r.querySelector("[name=wn]").value.trim(), kv = r.querySelector("[name=wk]").value.trim(), reps = r.querySelector("[name=wr]").value.trim();
+      if (!name || !kv) return;      // Zeilen ohne Gewicht (z. B. unberührte Vorschläge aus dem Plan) werden nicht gespeichert
+      const kg = parseVal(kv); if (kg == null || kg < 0 || kg > 1000) { bad = true; return; }
+      weights.push({ name: name.slice(0, 60), kg, reps: reps.slice(0, 20) });
+    });
+    if (bad) return toast("Bitte das Gewicht als Zahl eintragen, z. B. 82,5.", "error");
+    const feeling = Number((f.querySelector("[name=feeling]:checked") || {}).value) || null, note = f.note.value.trim();
+    if (!feeling && !note && !weights.length && !f.dataset.id) return toast("Noch nichts eingetragen.", "error");
+    const ex = diaryOf(f.date.value);
+    if (ex && ex.id !== f.dataset.id) return toast("Für diesen Tag gibt es schon einen Eintrag. Öffne ihn über das Datum.", "error");
+    const row = { user_id: S.me.id, entry_date: f.date.value, feeling, note, weights };
+    if (f.dataset.id) row.id = f.dataset.id;
+    await S.be.saveRow("diary_entries", row); await reloadLogs(); closeSheet(); render(); toast("Tagebuch gespeichert");
+  },
+  async myTests(f) {
+    const u = S.me.id, date = f.date.value; let n = 0; const bad = [];
+    if (date > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    for (const t of S.tests.filter(x => x.active && mayEnterTest(x, u))) {
+      const ex = S.results.find(r => r.user_id === u && r.test_id === t.id && r.test_date === date);
+      const row = { user_id: u, test_id: t.id, test_date: date };
+      if (t.sides) {
+        const li = f["l_" + t.id], ri = f["r_" + t.id]; if (!li || li.disabled) continue;
+        const l = li.value.trim(), r = ri.value.trim(); if (!l && !r) continue;
+        row.value_left = parseVal(l); row.value_right = parseVal(r);
+        if ((l && row.value_left == null) || (r && row.value_right == null)) { bad.push(t.name); continue; }
+        if (ex && Number(ex.value_left) === row.value_left && Number(ex.value_right) === row.value_right) continue;
+      } else {
+        const vi = f["v_" + t.id]; if (!vi || vi.disabled) continue;
+        const v = vi.value.trim(); if (!v) continue;
+        row.value = parseVal(v); if (row.value == null) { bad.push(t.name); continue; }
+        if (ex && Number(ex.value) === row.value) continue;
+      }
+      if (ex) row.id = ex.id;
+      await S.be.saveRow("test_results", row); n++;
+    }
+    await reloadPerf(); render();
+    if (bad.length) { myTestsSheet(date); return toast(`${n} gespeichert. Nicht lesbar: ${bad.join(", ")}`, "error"); }
+    closeSheet(); toast(n ? `${n} ${n === 1 ? "Wert" : "Werte"} gespeichert` : "Nichts geändert");
+  }
+};
+
 /* ───── Leistung: Dialoge ───── */
 function testSheet(u, tid) {
   const t = testById(tid), rows = resultsOf(u, tid), n = normFor(t, u), p = person(u);
@@ -1667,7 +2112,7 @@ function testSheet(u, tid) {
   sheet(`<h3>${esc(t.name)}</h3><p class="small muted">${u !== S.me.id ? esc(p.display_name) + " · " : ""}${esc(t.note || "")}${n ? ` · Norm ${esc(fmtVal(n.value, t.unit))}` : ""}</p>
     ${rows.length ? lineChart(t, rows, n) : `<p class="muted small">Noch keine Werte.</p>`}
     ${rows.length ? `<div class="card flush"><div class="subhead">Werte · Bestwert ${esc(fmtVal(best.value, t.unit))}</div>${rows.slice().reverse().map(r => `<div class="row"><span class="grow"><span class="name">${esc(fmtVal(r.value, t.unit))}${t.sides ? ` <span class="muted small">L ${fmtNum(r.value_left, t.unit)} · R ${fmtNum(r.value_right, t.unit)}</span>` : ""}</span>
-      <span class="meta">${fmtDay(r.test_date)}${r.note ? " · " + esc(r.note) : ""}</span></span>${normBadge(t, r.value, n)}
+      <span class="meta">${fmtDay(r.test_date)}${r.entered_by && r.entered_by !== r.user_id ? " · vom Trainer eingetragen" : ""}${r.note ? " · " + esc(r.note) : ""}</span></span>${normBadge(t, r.value, n)}
       ${mayDeleteResult(r) ? `<button class="iconbtn" data-act="resultDelete" data-id="${esc(r.id)}" data-uid="${esc(u)}" aria-label="Wert löschen">${ICON.trash}</button>` : ""}</div>`).join("")}</div>` : ""}
     ${canAdd ? `<form data-form="result" data-uid="${esc(u)}" data-tid="${esc(t.id)}"><h3 style="font-size:1.05rem;margin-top:16px">Neuer Wert</h3>
       <div class="two">${t.sides ? `<label class="f"><span>Links (${esc(t.unit)})</span><input type="text" inputmode="decimal" name="l"></label><label class="f"><span>Rechts (${esc(t.unit)})</span><input type="text" inputmode="decimal" name="r"></label>`
@@ -1683,9 +2128,10 @@ function athleteSheet(u) {
   const myComps = S.comps.filter(c => c.user_id === u).sort((x, y) => y.comp_date.localeCompare(x.comp_date)).slice(0, 8);
   sheet(`<h3>${esc(p.display_name)}</h3><p class="small muted">${esc(groupName(p.plan_group_id) || "keine Trainingsgruppe")}${S.emails[u] ? " · " + esc(S.emails[u]) : ""}</p>
     <div class="card"><div class="small muted" style="margin-bottom:6px">Trainingsbeteiligung (${esc(STAT_RANGES[S.statRange][0])})</div>
-      <div class="stats"><div class="stat"><b>${a.rate == null ? "–" : a.rate + " %"}</b><span>${a.attended}/${a.counted} Trainings</span></div>
+      <div class="stats four"><div class="stat"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span>${a.attended}/${a.counted} Trainings</span></div>
+      <div class="stat ${a.late ? "warn" : ""}"><b>${a.late}</b><span>zu spät</span></div>
       <div class="stat"><b>${a.no}</b><span>abgesagt</span></div><div class="stat"><b>${a.open}</b><span>keine Antwort</span></div></div>
-      <p class="small" style="margin:10px 0 0">${[reasons && "<b>Absagegründe:</b> " + reasons, a.late && a.late + "× zu spät", a.noShow && a.noShow + "× nicht erschienen", a.flipped && a.flipped + "× erst zu-, dann abgesagt", a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Keine Auffälligkeiten."}</p>
+      <p class="small" style="margin:10px 0 0">${[reasons && "<b>Absagegründe:</b> " + reasons, a.noShow && a.noShow + "× nicht erschienen", a.flipped && a.flipped + "× erst zu-, dann abgesagt", a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Keine Auffälligkeiten."}</p>
       ${a.recent.length ? `<div class="subhead" style="padding-left:0">Absagen der letzten 2 Wochen</div>${a.recent.slice().reverse().map(r => `<div class="small">${fmtDay(r.date)}: <b>${esc(REASONS[r.reason] || "ohne Grund")}</b>${r.note ? " – " + esc(r.note) : ""}</div>`).join("")}<p class="small muted" style="margin:6px 0 0">Ältere Absagen werden nur noch gezählt, ohne Datum und Text.</p>` : ""}</div>
     <form data-form="ainfo" data-uid="${esc(u)}" class="card"><div class="small muted" style="margin-bottom:6px">Für die Normen</div>
       <div class="seg" role="radiogroup">${[["m", "Jungs"], ["w", "Mädels"], ["", "offen"]].map(([v, l]) => `<label class="segopt"><input type="radio" name="sex" value="${v}" ${(info.sex || "") === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
@@ -1705,7 +2151,7 @@ function athleteSheet(u) {
     <div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
 }
 function testTypeSheet(id) {
-  const t = id ? testById(id) : { name: "", unit: "", category: "sprint", better: "lower", sides: false, entry: "staff", note: "", active: true, sort_order: 0 };
+  const t = id ? testById(id) : { name: "", unit: "", category: "sprint", better: "lower", sides: false, entry: "self", note: "", active: true, sort_order: 0 };
   const ns = id ? S.norms.filter(n => n.test_id === id) : [];
   const opt = (name, cur, list) => `<select name="${name}">${list.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   sheet(`<h3>${id ? esc(t.name) : "Neuer Test"}</h3>
@@ -1714,7 +2160,7 @@ function testTypeSheet(id) {
       <label class="f"><span>Einheit</span><input type="text" name="unit" maxlength="12" value="${esc(t.unit)}" placeholder="s, m, kg"></label></div>
       <div class="two"><label class="f"><span>Bereich</span>${opt("category", t.category, Object.entries(CAT_LABEL))}</label>
       <label class="f"><span>Besser ist</span>${opt("better", t.better, [["lower", "weniger (Zeit)"], ["higher", "mehr (Weite, kg)"]])}</label></div>
-      <div class="two"><label class="f"><span>Wer trägt ein</span>${opt("entry", t.entry, [["staff", "nur Trainer"], ["self", "Athlet selbst"]])}</label>
+      <div class="two"><label class="f"><span>Wer trägt ein</span>${opt("entry", t.entry, [["self", "Athlet selbst (Trainer kann korrigieren)"], ["staff", "nur Trainer"]])}</label>
       <label class="f"><span>Links/rechts getrennt</span>${opt("sides", t.sides, [["false", "nein"], ["true", "ja"]])}</label></div>
       <label class="f"><span>Hinweis</span><input type="text" name="note" maxlength="200" value="${esc(t.note)}"></label>
       <label class="opt"><input type="checkbox" name="active" ${t.active ? "checked" : ""}><span><b>Aktiv</b><span class="small muted">Inaktive Tests bleiben mit ihren Werten erhalten, erscheinen aber nicht mehr.</span></span></label>
@@ -1785,7 +2231,12 @@ function calSheet(id, kind) {
 async function reloadPerf() {
   const [tests, norms, results, ainfo, injuries, calendar, comps, feedback, compEntries] = await Promise.all(["test_types", "norms", "test_results", "athlete_info", "injuries", "calendar_entries", "competition_results", "feedback", "competition_entries"].map(t => S.be.list(t)));
   Object.assign(S, { tests, norms, results, ainfo, injuries, calendar, comps, compEntries, feedback: feedback.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) });
-  await reloadBoard();
+  await Promise.all([reloadBoard(), reloadLogs()]);
+}
+// Laufzeiten und Tagebuch (ab Datenbank-Stand 12; fehlen die Tabellen noch, läuft die App ohne sie weiter)
+async function reloadLogs() {
+  const [runs, diary] = await Promise.all([S.be.list("run_logs").catch(() => []), S.be.list("diary_entries").catch(() => [])]);
+  S.runLogs = runs; S.diary = diary;
 }
 // Pinnwand: ohne SQL Teil 8 bleibt sie leer, die App läuft weiter
 async function reloadBoard() { try { S.fbBoard = await S.be.feedbackBoard(); } catch (e) { S.fbBoard = []; } }
@@ -2039,7 +2490,7 @@ function sessionSheet(sid, focus) {
   focus = focus || (S.sessFocus && S.sessFocus.sid === sid ? S.sessFocus.g : "yes");
   S.sessFocus = { sid, g: focus };
   const s = S.sessions.find(x => x.id === sid); if (!s) return;
-  const roster = rosterOf(s), staff = isStaff();
+  const roster = rosterOf(s), staff = isStaff(), canMark = staff && !sessOff(s) && s.session_date <= todayIso();
   const groups = { yes: [], no: [], open: [] };
   roster.forEach(p => { const a = attOf(s.id, p.id); groups[a && a.status === "yes" ? "yes" : a && a.status === "no" ? "no" : "open"].push(p); });
   const line = p => {
@@ -2048,8 +2499,13 @@ function sessionSheet(sid, focus) {
     const flip = staff && flipped(s.id, p.id) ? `<span class="chip" title="Erst zugesagt, dann abgesagt">${ICON.flip} umentschieden</span>` : "";
     const injChip = staff && injuredOn(p.id, s.session_date, null) ? `<span class="chip off">verletzt</span>` : "";
     const reason = staff && pr ? `<span class="meta">${esc(REASONS[pr.reason] || pr.reason)}${pr.note ? " – " + esc(pr.note) : ""}</span>` : "";
-    const inner = `<span class="avatar ${p.role}">${esc(initials(p.display_name))}</span><span class="grow"><span class="name">${esc(p.display_name)}</span>${reason}</span>${injChip}${flip}${mark}`;
-    return staff ? `<button class="row" data-act="attPerson" data-sid="${esc(s.id)}" data-uid="${esc(p.id)}">${inner}<span class="chev">${ICON.chev}</span></button>` : `<div class="row">${inner}</div>`;
+    const inner = `<span class="avatar ${p.role}">${esc(initials(p.display_name))}</span><span class="grow"><span class="name">${esc(p.display_name)}</span>${reason}</span>${injChip}${flip}`;
+    if (!staff) return `<div class="row">${inner}${mark}</div>`;
+    // Trainer: ab dem Trainingstag direkt in der Liste markieren (nochmal tippen nimmt die Markierung zurück)
+    const cur = (a && a.coach_mark) || "", g = a && a.status === "yes" ? "yes" : a && a.status === "no" ? "no" : "open";
+    const qb = (v, l) => `<button class="markbtn ${v}" data-act="quickMark" data-sid="${esc(s.id)}" data-uid="${esc(p.id)}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`;
+    const quick = canMark && g !== "no" ? qb("late", "Zu spät") + (g === "yes" ? qb("no_show", "Fehlt") : "") : mark;
+    return `<div class="row markrow"><button class="rowmain" data-act="attPerson" data-sid="${esc(s.id)}" data-uid="${esc(p.id)}">${inner}</button>${quick}<button class="iconbtn" data-act="attPerson" data-sid="${esc(s.id)}" data-uid="${esc(p.id)}" aria-label="Details zu ${esc(p.display_name)}">${ICON.chev}</button></div>`;
   };
   const LBL = { yes: "Dabei", no: "Abgesagt", open: "Offen" };
   const tabs = `<div class="seg" style="margin:4px 0 10px">${Object.entries(LBL).map(([g, l]) => `<button data-act="sessOpen" data-id="${esc(s.id)}" data-g="${g}" aria-pressed="${focus === g}">${l} · ${groups[g].length}</button>`).join("")}</div>`;
@@ -2057,6 +2513,7 @@ function sessionSheet(sid, focus) {
     <p class="small muted">${fmtLong(s.session_date)}${s.start_time ? " · " + hhmm(s.start_time) + " Uhr" : ""}${s.location ? " · " + esc(s.location) : ""}${s.cancelled ? ' · <span class="chip off">abgesagt</span>' : ""}</p>
     ${tabs}<div class="card flush">${groups[focus].map(line).join("") || `<div class="row muted small">Niemand</div>`}</div>
     ${focus === "no" && staff && groups.no.length ? `<p class="small muted" style="margin:6px 4px 0">Gründe sehen nur Trainer und Admins.</p>` : ""}
+    ${focus !== "no" && canMark && groups[focus].length ? `<p class="small muted" style="margin:6px 4px 0">„Zu spät“ ${focus === "yes" ? "oder „Fehlt“ (zugesagt, aber nicht erschienen) " : ""}antippen zum Markieren, nochmal tippen nimmt es zurück. Verspätungen sieht die Person in ihrer Trainingsbeteiligung.</p>` : ""}
     ${staff ? `<div class="btns"><button class="btn ghost" data-act="sessEdit" data-id="${esc(s.id)}">Termin bearbeiten</button>${s.cancelled ? `<button class="btn ghost" data-act="sessCancel" data-id="${esc(s.id)}" data-v="0">Findet doch statt</button>` : pauseOn(s.session_date) ? "" : `<button class="btn ghost" data-act="sessCancel" data-id="${esc(s.id)}" data-v="1">Training fällt aus</button>`}</div>` : ""}
     <div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
 }
@@ -2107,7 +2564,7 @@ async function exerciseSheet(id, prefillName) {
     if (e.video_path) media = `<video controls playsinline preload="metadata" class="exvideo" id="exvideo"></video>`;
     const yt = youtubeId(e.video_url);
     if (yt) media += `<div class="ytwrap"><iframe src="https://www.youtube-nocookie.com/embed/${esc(yt)}?rel=0&playsinline=1" title="Video: ${esc(e.name)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
-    else if (e.video_url) media += `<p><a class="btn ghost" href="${esc(e.video_url)}" target="_blank" rel="noopener noreferrer">${ICON.video} Video ansehen</a></p>`;
+    else if (/^https?:\/\//i.test(e.video_url || "")) media += `<p><a class="btn ghost" href="${esc(e.video_url)}" target="_blank" rel="noopener noreferrer">${ICON.video} Video ansehen</a></p>`;
     sheet(`<h3>${esc(e.name)}</h3><p class="small muted">${[e.abbreviation && `Abkürzung: <b>${esc(e.abbreviation)}</b>`, e.category && esc(e.category)].filter(Boolean).join(" · ")}</p>
       ${e.description ? `<p class="pre">${esc(e.description)}</p>` : `<p class="small muted">Noch keine Beschreibung.</p>`}${media}
       <div class="btns">${mayEdit ? `<button class="btn ghost" data-act="exEdit" data-id="${esc(e.id)}">Bearbeiten</button>` : ""}<button class="btn ghost" data-act="closeSheet">Schließen</button></div>`);
@@ -2225,6 +2682,11 @@ const actions = {
   // Plan
   planView(el) { S.planView = el.dataset.v; render(); },
   planWeek(el) { S.planWeek = addDays(S.planWeek || mondayOf(todayIso()), Number(el.dataset.d)); S.scrolledToday = false; render(); },
+  daysAll(el) {
+    const mon = S.planWeek || mondayOf(todayIso());
+    for (let d = 0; d < 7; d++) S.dayOpen[dayKey(mon, d)] = el.dataset.v === "1";
+    render();
+  },
   planSheet(el) { const p = planForWeek(S.planWeek || mondayOf(todayIso())); if (p) S.sheetChoice[p.id] = el.dataset.id; render(); },
   planFormat() { sheet(planFormatHtml() + `<div class="btns"><button class="btn ghost block" data-act="${IMPORT ? "importBack" : "closeSheet"}">${IMPORT ? "Zurück zum Hochladen" : "Schließen"}</button></div>`); },
   importBack() { importSheet(); },
@@ -2237,7 +2699,7 @@ const actions = {
         <div class="checks personlist">${trainees().sort(byName).map(u => `<label><input type="checkbox" name="u" value="${esc(u.id)}" ${(sh.user_ids || []).includes(u.id) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div>
         <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>`);
   },
-  openPlanToday() { S.tab = "plan"; S.planView = "week"; S.planWeek = null; S.scrolledToday = false; LS.set("la_tab", "plan"); render(); },
+  openPlanToday() { delete S.dayOpen[dayKey(mondayOf(todayIso()), dowOf(todayIso()))]; S.tab = "plan"; S.planView = "week"; S.planWeek = null; S.scrolledToday = false; LS.set("la_tab", "plan"); render(); },
   openPlan(el) { const p = S.plans.find(x => x.id === el.dataset.id); S.planWeek = p.valid_from; S.planView = "week"; render(); scrollTo(0, 0); },
   planUpload() { $("#plan-file").click(); },
   async planDelete(el) {
@@ -2266,7 +2728,14 @@ const actions = {
   sessOpen(el) { sessionSheet(el.dataset.id, el.dataset.g); },
   attPerson(el) { attPersonSheet(el.dataset.sid, el.dataset.uid); },
   async setMark(el) {
-    await quiet(busy(el.parentElement, async () => { await S.be.setMark(el.dataset.sid, el.dataset.uid, el.dataset.v || null); await loadSessions(); render(); attPersonSheet(el.dataset.sid, el.dataset.uid); }));
+    await quiet(busy(el.parentElement, async () => { await S.be.setMark(el.dataset.sid, el.dataset.uid, el.dataset.v || null); await loadSessions(); S.stats.loaded = false; render(); attPersonSheet(el.dataset.sid, el.dataset.uid); }));
+  },
+  async quickMark(el) {
+    const a = attOf(el.dataset.sid, el.dataset.uid), v = a && a.coach_mark === el.dataset.v ? null : el.dataset.v, p = person(el.dataset.uid);
+    await quiet(busy(el.closest(".row"), async () => {
+      await S.be.setMark(el.dataset.sid, el.dataset.uid, v); await loadSessions(); S.stats.loaded = false; render(); sessionSheet(el.dataset.sid);
+      toast(`${p ? firstName(p.display_name) : "Person"}: ${v === "late" ? "zu spät" : v === "no_show" ? "nicht erschienen" : "Markierung entfernt"}`);
+    }));
   },
   async respFor(el) {
     if (el.dataset.v === "no") return absageSheet(el.dataset.sid, el.dataset.uid);
@@ -2372,7 +2841,8 @@ const actions = {
       app: APP_ID, exported_at: new Date().toISOString(), email: S.user.email || null,
       profile: { display_name: S.me.display_name, role: S.me.role, approved: S.me.approved, trainingsgruppe: groupName(S.me.plan_group_id) || null, created_at: S.me.created_at },
       zu_und_absagen: mine, testwerte: S.results.filter(r => r.user_id === S.me.id), wettkaempfe: S.comps.filter(c => c.user_id === S.me.id),
-      verletzungen: S.injuries.filter(i => i.user_id === S.me.id), normangaben: infoOf(S.me.id), uebungen_von_mir: S.exercises.filter(e => e.created_by === S.me.id), geraete_einstellungen: prefs
+      verletzungen: S.injuries.filter(i => i.user_id === S.me.id), normangaben: infoOf(S.me.id),
+      laufzeiten: S.runLogs.filter(r => r.user_id === S.me.id), trainingstagebuch: S.diary.filter(d => d.user_id === S.me.id), uebungen_von_mir: S.exercises.filter(e => e.created_by === S.me.id), geraete_einstellungen: prefs
     });
   },
   async update() {
@@ -2380,7 +2850,8 @@ const actions = {
     try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch {}
     setTimeout(() => location.reload(), 600);
   },
-  demoStart() { LS.set("la_mode", "demo"); boot(); },
+  // Die Demo gibt es nur noch für Admins (Konto-Menü) – und auf einem Gerät ganz ohne Server-Verbindung
+  demoStart() { if (S.me && !isAdmin()) return; closeSheet(); LS.set("la_mode", "demo"); boot(); },
   demoHintOk() { LS.set("la_demo_hint_seen", true); render(); },
   demoExit() { LS.del("la_mode"); S.be = null; S.user = null; S.me = null; boot(); },
   async demoReset() {
@@ -2394,7 +2865,7 @@ const actions = {
   }
 };
 
-Object.assign(actions, perfActions, {
+Object.assign(actions, perfActions, logActions, {
   goTeam() { S.tab = "settings"; S.moreView = "team"; LS.set("la_tab", S.tab); render(); scrollTo(0, 0); },
   account() {
     const demo = S.be.kind === "demo";
@@ -2402,7 +2873,7 @@ Object.assign(actions, perfActions, {
       <div class="small muted">${ROLE_LABEL[role()]}${S.user.email ? " · " + esc(S.user.email) : ""}</div></div></div>
       <div class="btns col"><button class="btn ghost block" data-act="feedback">Feedback geben</button>
       <button class="btn ghost block" data-act="goAccount">Mein Konto bearbeiten</button>
-      ${demo ? `<button class="btn ghost block" data-act="demoExit">Demo beenden</button>` : `<button class="btn ghost block" data-act="demoStart">Demo ansehen (du bleibst angemeldet)</button>`}
+      ${demo ? `<button class="btn ghost block" data-act="demoExit">Demo beenden</button>` : isAdmin() ? `<button class="btn ghost block" data-act="demoStart">Demo ansehen (nur für Admins, du bleibst angemeldet)</button>` : ""}
       ${demo ? "" : `<button class="btn ghost block" data-act="logout">Abmelden</button>`}
       <button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
   },
@@ -2471,7 +2942,7 @@ const changes = {
     await quiet(busy(null, () => restoreBackup(data)));
   }
 };
-Object.assign(changes, perfChanges);
+Object.assign(changes, perfChanges, logChanges);
 const inputs = {
   fbSimilar(el) { S.fbDraft = el.value; const box = document.getElementById("fb-board"); if (box) box.innerHTML = fbBoardHtml(); },
   exSearch(el) {
@@ -2518,6 +2989,7 @@ async function restoreBackup(data) {
     await S.be.upsert("feedback", (tables.feedback || []).filter(keepUser));
     await S.be.upsert("attendance_weekly", (tables.attendance_weekly || []).filter(keepUser));
     await S.be.upsert("competition_entries", (tables.competition_entries || []).filter(keepUser));
+    await S.be.upsert("run_logs", (tables.run_logs || []).filter(keepUser));
     await S.be.upsert("plan_sheets", (tables.plan_sheets || []).map(s => Object.assign({}, s, { group_id: mapG(s.group_id), user_ids: (s.user_ids || []).filter(u => known.has(u)) })));
   }
   const rows = data.profiles.slice().sort((a, b) => (b.role === "admin") - (a.role === "admin"));
@@ -2664,7 +3136,7 @@ const forms = {
   }
 };
 
-Object.assign(forms, perfForms);
+Object.assign(forms, perfForms, logForms);
 
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
@@ -2678,10 +3150,17 @@ document.addEventListener("change", e => {
 // sonst sieht man alte Pläne, Zuordnungen und Termine. Nicht, während ein Dialog offen ist.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !S.user || !S.me || !S.me.approved) return;
-  if (Date.now() - (S.loadedAt || 0) < 120000 || document.querySelector("dialog[open]")) return;
+  if (Date.now() - (S.loadedAt || 0) < 120000 || document.querySelector("dialog[open]") || hasDirtyForm()) return;
   const scroll = window.scrollY;
   refresh().then(() => window.scrollTo(0, scroll)).catch(() => {});
 });
+// Angefangene Eingaben (z. B. Testwerte für die ganze Gruppe) nicht durch automatisches Neuladen verlieren
+function hasDirtyForm() {
+  return [...document.querySelectorAll("#app form input, #app form textarea")].some(i =>
+    !["checkbox", "radio", "file", "hidden", "date", "time"].includes(i.type) && i.value !== i.defaultValue);
+}
+// Aufgeklappte Tage im Wochenplan merken (toggle steigt nicht auf, deshalb in der Capture-Phase)
+document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.day; if (k) S.dayOpen[k] = e.target.open; }, true);
 document.addEventListener("input", e => {
   const el = e.target.closest("[data-input]");
   if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el);
@@ -2694,16 +3173,7 @@ document.addEventListener("submit", e => {
 });
 
 /* ───────────── Start ───────────── */
-// Direkter Demo-Link: …/la-trainingsgruppe/?demo (als Athlet), ?demo=trainer oder ?demo=admin
-function demoFromUrl() {
-  const q = new URLSearchParams(location.search);
-  if (!q.has("demo")) return;
-  const who = { trainer: "u-trainer", admin: "u-admin" }[(q.get("demo") || "").toLowerCase()] || "u1";
-  LS.set("la_mode", "demo"); LS.set("la_demo_user", who); LS.del("la_demo_hint_seen");
-  history.replaceState(null, "", location.pathname + location.hash);
-}
 async function boot() {
-  demoFromUrl();
   applyPrefs();
   closeSheet();
   S.be = null; S.user = null; S.me = null; S.loadError = null;
@@ -2719,6 +3189,7 @@ async function boot() {
       if (ev === "PASSWORD_RECOVERY") { S.recovery = true; S.user = session?.user || S.user; render(); }
       else if (ev === "SIGNED_OUT") { S.user = null; S.me = null; render(); }
       else if (ev === "SIGNED_IN" && session && session.user.id !== S.user?.id) { S.user = session.user; await refresh(); }
+      else if (ev === "USER_UPDATED" && session && S.user && session.user.id === S.user.id) { S.user = session.user; if (!document.querySelector("dialog[open]")) render(); }
     });
   }
   if (!S.be) { render(); return; }

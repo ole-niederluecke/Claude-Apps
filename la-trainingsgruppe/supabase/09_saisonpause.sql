@@ -22,6 +22,6 @@ grant execute on function public.in_pause(date) to authenticated;
 -- Supabase pausiert kostenlose Projekte nach 7 Tagen ohne Zugriff. Eine GitHub-Aktion ruft dafür
 -- zweimal pro Woche diese Funktion auf. Sie liest keine Daten und gibt nur „ok“ zurück.
 create or replace function public.ping() returns text
-language sql stable as $$ select 'ok'::text $$;
+language sql stable set search_path = '' as $$ select 'ok'::text $$;
 revoke execute on function public.ping() from public;
 grant execute on function public.ping() to anon, authenticated;

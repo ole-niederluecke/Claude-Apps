@@ -111,8 +111,8 @@ declare
 begin
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
   if extract(isodow from p_week) <> 1 then raise exception 'Die Woche muss an einem Montag beginnen'; end if;
-  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 28) then
-    return;  -- nur für die nahe Zukunft
+  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 7) then
+    return;  -- nur letzte, diese und nächste Woche (mehr ruft die App nicht auf)
   end if;
   insert into public.session_weeks (week_start) values (p_week) on conflict do nothing;
   if not found then return; end if;
@@ -182,7 +182,7 @@ grant execute on function public.ensure_week(date) to authenticated;
 grant execute on function public.respond(uuid, uuid, text, text, text) to authenticated;
 grant execute on function public.set_mark(uuid, uuid, text) to authenticated;
 
-create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at := now(); return new; end $$;
 drop trigger if exists exercises_touch on public.exercises;
 create trigger exercises_touch before update on public.exercises for each row execute function public.touch_updated_at();

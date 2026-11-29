@@ -43,6 +43,8 @@ create table if not exists public.profiles (
 );
 -- trainiert selbst mit (null = Standard: Athleten ja, Trainer/Admins nein); Details in Teil 4
 alter table public.profiles add column if not exists trains boolean;
+-- Trainingstagebuch an/aus (stellt jede Person selbst ein); Details in Teil 10
+alter table public.profiles add column if not exists diary boolean not null default false;
 
 -- ───────────────────────── Hilfsfunktionen ─────────────────────────
 -- security definer: lesen die eigene Rolle, ohne an RLS hängen zu bleiben.
@@ -105,6 +107,14 @@ begin
   if new.id <> old.id then
     raise exception 'Die ID eines Profils kann nicht geändert werden';
   end if;
+  -- Ab dem Beitrittsdatum zählt die Trainingsbeteiligung; es darf über die App nicht verschoben werden
+  if new.created_at is distinct from old.created_at then
+    raise exception 'Das Beitrittsdatum kann nicht geändert werden';
+  end if;
+  -- Das Tagebuch schaltet jede Person nur für sich selbst an oder aus
+  if old.id <> me and new.diary is distinct from old.diary then
+    raise exception 'Das Trainingstagebuch stellt jede Person selbst ein';
+  end if;
   -- Trainingsgruppe wurde gelöscht → Zuordnung wird automatisch geleert (on delete set null)
   if new.plan_group_id is null and old.plan_group_id is not null
      and not exists (select 1 from public.plan_groups where id = old.plan_group_id)
@@ -130,6 +140,10 @@ begin
   if my not in ('admin', 'trainer') then
     if new.approved <> old.approved or new.plan_group_id is distinct from old.plan_group_id then
       raise exception 'Freischaltung und Trainingsgruppe dürfen nur Trainer und Admins ändern';
+    end if;
+    -- sonst könnte sich ein Athlet selbst aus Terminen und Statistik herausnehmen
+    if new.trains is distinct from old.trains then
+      raise exception '„Trainiert mit“ dürfen nur Trainer und Admins ändern';
     end if;
   end if;
   if old.role = 'admin' and old.approved and (new.role <> 'admin' or not new.approved)

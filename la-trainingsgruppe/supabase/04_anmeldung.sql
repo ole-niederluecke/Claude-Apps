@@ -76,6 +76,10 @@ begin
   if not public.is_staff() and not public.week_is_open(s.session_date) then
     raise exception 'Die Anmeldung für diese Woche ist noch nicht geöffnet';
   end if;
+  -- Nachträglich zu- oder absagen würde die Trainingsbeteiligung verfälschen; das trägt der Trainer nach
+  if not public.is_staff() and s.session_date < (now() at time zone 'Europe/Berlin')::date then
+    raise exception 'Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.';
+  end if;
 
   insert into public.attendance (session_id, user_id, status, updated_at)
   values (p_session, p_user, p_status, now())
@@ -99,6 +103,9 @@ language plpgsql security definer set search_path = public as $$
 begin
   if p_user <> auth.uid() and not public.is_staff() then raise exception 'Keine Berechtigung'; end if;
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
+  if not public.is_staff() and (select session_date from public.sessions where id = p_session) < (now() at time zone 'Europe/Berlin')::date then
+    raise exception 'Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.';
+  end if;
   update public.attendance set status = null, updated_at = now() where session_id = p_session and user_id = p_user;
   delete from public.attendance_private where session_id = p_session and user_id = p_user;
   insert into public.attendance_log (session_id, user_id, status, changed_by) values (p_session, p_user, 'cleared', auth.uid());

@@ -36,7 +36,7 @@ create table if not exists public.attendance_weekly (
 alter table public.attendance_weekly add column if not exists n_excused int not null default 0;
 
 create or replace function public.jsonb_sum(a jsonb, b jsonb) returns jsonb
-language sql immutable as $$
+language sql immutable set search_path = '' as $$
   select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
   from (select k, sum(v)::int v from (
           select key k, value::int v from jsonb_each_text(coalesce(a, '{}'))
@@ -46,7 +46,8 @@ $$;
 create or replace function public.compact_attendance(p_keep_days int default 14) returns int
 language plpgsql security definer set search_path = public as $$
 declare
-  cutoff date := current_date - p_keep_days;
+  -- Mindestens 14 Tage behalten, egal was übergeben wird (schützt künftige und aktuelle Termine)
+  cutoff date := current_date - greatest(coalesce(p_keep_days, 14), 14);
   n int;
 begin
   if auth.uid() is not null and not public.is_member() then return 0; end if;
@@ -111,7 +112,7 @@ begin
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
   if extract(isodow from p_week) <> 1 then raise exception 'Die Woche muss an einem Montag beginnen'; end if;
   perform public.compact_attendance();
-  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 28) then
+  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 7) then
     return;
   end if;
   insert into public.session_weeks (week_start) values (p_week) on conflict do nothing;
@@ -123,8 +124,8 @@ begin
   end loop;
 end $$;
 
-revoke execute on function public.compact_attendance(int) from public, anon;
-grant execute on function public.compact_attendance(int) to authenticated;
+-- Nur intern über ensure_week (läuft als Owner); kein direkter Aufruf per RPC
+revoke execute on function public.compact_attendance(int) from public, anon, authenticated;
 
 alter table public.attendance_weekly enable row level security;
 revoke all on public.attendance_weekly from anon;

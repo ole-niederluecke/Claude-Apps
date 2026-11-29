@@ -44,7 +44,7 @@ create policy "feedback: lesen" on public.feedback for select to authenticated
   using (public.is_admin() or (public.is_member() and user_id = auth.uid()));
 drop policy if exists "feedback: schreiben" on public.feedback;
 create policy "feedback: schreiben" on public.feedback for insert to authenticated
-  with check (public.is_member() and (user_id = auth.uid() or public.is_admin()));
+  with check (public.is_member() and (public.is_admin() or (user_id = auth.uid() and status = 'neu' and admin_note = '')));
 drop policy if exists "feedback: ändern" on public.feedback;
 create policy "feedback: ändern" on public.feedback for update to authenticated
   using (public.is_admin() or (public.is_member() and user_id = auth.uid()))
