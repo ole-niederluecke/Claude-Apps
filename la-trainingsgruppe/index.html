@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="LT DSHS">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -310,8 +311,8 @@ form.kind-phase .only-phase,form.kind-testwoche .only-testwoche,form.kind-wettka
 .myrate{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}.myrate b{font-size:1.6rem}
 .ratedot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:2px;background:var(--line)}
 .ratelegend{margin:10px 4px 0;max-width:320px}
-.rategrad{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,rgb(208,59,59) 0%,rgb(208,59,59) 50%,rgb(236,131,90) 65%,rgb(250,178,25) 80%,rgb(150,200,90) 90%,rgb(24,120,56) 100%)}
-.rateticks{display:flex;position:relative;height:1.3em;margin-top:2px}.rateticks span{position:absolute;transform:translateX(-50%)}.rateticks span:nth-child(1){left:0;transform:none}.rateticks span:nth-child(2){left:50%}.rateticks span:nth-child(3){left:65%}.rateticks span:nth-child(4){left:80%}.rateticks span:nth-child(5){right:0;left:auto;transform:none}
+.rategrad{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,rgb(208,59,59) 0%,rgb(208,59,59) 40%,rgb(236,131,90) 60%,rgb(245,185,40) 70%,rgb(92,172,78) 80%,rgb(24,120,56) 100%)}
+.rateticks{display:flex;position:relative;height:1.3em;margin-top:2px}.rateticks span{position:absolute;transform:translateX(-50%)}.rateticks span:nth-child(1){left:0;transform:none}.rateticks span:nth-child(2){left:40%}.rateticks span:nth-child(3){left:60%}.rateticks span:nth-child(4){left:80%}.rateticks span:nth-child(5){right:0;left:auto;transform:none}
 /* Planzuordnung & Hilfe */
 .sheetfor{display:flex;gap:8px;align-items:center;margin:-4px 4px 12px}
 .personlist{max-height:220px;overflow:auto;padding:6px 2px}
@@ -386,6 +387,46 @@ svg.chart .pt:hover .dot,svg.chart .pt:focus .dot{r:6}
 .kind.phase{box-shadow:inset 0 0 0 1.5px var(--line)}
 @media (max-width:380px){nav.tabs button{font-size:.66rem}}
 .loading{display:grid;place-items:center;min-height:60vh;color:var(--muted)}
+/* Wochenplan: Tage auf- und zuklappen */
+details.daycard > summary{list-style:none;cursor:pointer;display:block}
+details.daycard > summary::-webkit-details-marker{display:none}
+details.daycard .dayhead{display:flex}
+.daychev{margin-left:auto;color:var(--muted);display:grid;transition:transform .15s}
+details.daycard[open] .daychev{transform:rotate(180deg)}
+.daycount{display:block;margin-top:2px}
+details.daycard[open] .daycount{display:none}
+.foldrow{display:flex;justify-content:flex-end;margin:-6px 4px 4px}
+.daytools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.daytools .btn{flex:1 1 auto}.daytools svg{width:16px;height:16px}
+.mytimes{margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-variant-numeric:tabular-nums}
+/* Viele Bereiche nebeneinander: seitlich wischen */
+.seg.scroll{overflow-x:auto;scrollbar-width:none}.seg.scroll::-webkit-scrollbar{display:none}
+.seg.scroll button{flex:none;padding:0 14px}
+.stats.four{grid-template-columns:repeat(2,1fr)}
+@media (min-width:520px){.stats.four{grid-template-columns:repeat(4,1fr)}}
+.stat.warn{background:color-mix(in srgb,#fab219 24%,var(--surface-2))}
+.myatt .bar.big{margin-top:12px}
+/* Verspätung direkt in der Teilnehmerliste */
+.markrow{gap:6px;padding-right:6px}
+.markrow .avatar{display:none}
+.rowmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;min-height:34px}
+.rowmain .grow{flex:1;min-width:0}
+.markbtn{flex:none;min-height:36px;padding:0 10px;border-radius:999px;border:1.5px solid var(--line);font-size:.78rem;font-weight:700;color:var(--muted);white-space:nowrap}
+.markbtn[aria-pressed="true"]{background:color-mix(in srgb,#fab219 32%,var(--surface));border-color:#c98500;color:var(--fg)}
+.markbtn.no_show[aria-pressed="true"]{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+/* Laufzeiten & Tagebuch */
+.runs{counter-reset:run}
+.runrow{display:grid;grid-template-columns:20px 1fr auto 1.2fr auto 36px;gap:6px;align-items:center;margin-bottom:6px}
+.runrow .runno::before{counter-increment:run;content:counter(run);font-weight:700;color:var(--muted);font-size:.85rem}
+.runrow input[type=text]{min-height:44px;padding:8px 10px;text-align:right;font-variant-numeric:tabular-nums}
+.wrow{display:grid;grid-template-columns:1.6fr .8fr .9fr 36px;gap:6px;align-items:center;margin-bottom:6px}
+.wrow input[type=text]{min-height:44px;padding:8px 10px}
+.wrow .whint{grid-column:1/-1;margin-top:-2px}.wrow .whint:empty{display:none}
+.diarytimes{margin:14px 0 4px;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+.row .meta.wrap{white-space:normal;font-variant-numeric:tabular-nums}
+.rank{flex:none;width:22px;text-align:center;font:700 1.1rem/1 var(--display);color:var(--muted)}
+.chip.feel{text-transform:none;letter-spacing:0}
+.chip.feel.f1,.chip.feel.f2{background:var(--danger-soft);color:var(--danger)}.chip.feel.f4,.chip.feel.f5{background:var(--ok-soft);color:var(--ok)}
 </style>
 </head>
 <body class="no-nav">

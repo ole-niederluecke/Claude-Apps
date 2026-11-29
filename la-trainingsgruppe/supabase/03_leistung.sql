@@ -33,23 +33,33 @@ create table if not exists public.test_types (
   category   text not null default 'sonstiges' check (category in ('sprint', 'sprung', 'kraft', 'sonstiges')),
   better     text not null default 'higher' check (better in ('higher', 'lower')),
   sides      boolean not null default false,               -- links/rechts getrennt (z. B. 5er Hop)
-  entry      text not null default 'staff' check (entry in ('staff', 'self')),  -- wer einträgt
+  entry      text not null default 'self' check (entry in ('staff', 'self')),   -- wer einträgt: Athlet selbst (Standard) oder nur Trainer
   note       text not null default '' check (length(note) <= 200),
   sort_order int not null default 0,
   active     boolean not null default true
 );
 
+alter table public.test_types alter column entry set default 'self';
+-- Ab Stand 12 tragen Athleten alle Testwerte selbst ein (Trainer können korrigieren).
+-- Läuft nur einmal beim Update von einem älteren Stand; danach bleibt die Einstellung je Test, wie der Trainer sie setzt.
+do $$
+declare v int := 0;
+begin
+  begin execute 'select public.sql_version()' into v; exception when undefined_function then v := 0; end;
+  if coalesce(v, 0) < 12 then update public.test_types set entry = 'self' where entry = 'staff'; end if;
+end $$;
+
 -- Vorlagen nur bei der Ersteinrichtung (leere Tabelle), damit gelöschte oder umbenannte Tests nicht wiederkommen
 insert into public.test_types (name, unit, category, better, sides, entry, note, sort_order)
 select * from (values
-  ('30m fliegend',      's',  'sprint', 'lower',  false, 'staff', '30m Anlauf', 10),
-  ('80m',               's',  'sprint', 'lower',  false, 'staff', 'Kurzsprint', 11),
-  ('300m',              's',  'sprint', 'lower',  false, 'staff', 'Langsprint', 12),
-  ('5er Hop',           'm',  'sprung', 'higher', true,  'staff', 'aus dem Stand, bester Versuch je Bein', 20),
-  ('10er SPL',          'm',  'sprung', 'higher', false, 'staff', '', 21),
-  ('Standweitsprung',   'm',  'sprung', 'higher', false, 'staff', '', 22),
-  ('Schocken vorwärts', 'm',  'sprung', 'higher', false, 'staff', '', 23),
-  ('Schocken rückwärts','m',  'sprung', 'higher', false, 'staff', '', 24),
+  ('30m fliegend',      's',  'sprint', 'lower',  false, 'self',  '30m Anlauf', 10),
+  ('80m',               's',  'sprint', 'lower',  false, 'self',  'Kurzsprint', 11),
+  ('300m',              's',  'sprint', 'lower',  false, 'self',  'Langsprint', 12),
+  ('5er Hop',           'm',  'sprung', 'higher', true,  'self',  'aus dem Stand, bester Versuch je Bein', 20),
+  ('10er SPL',          'm',  'sprung', 'higher', false, 'self',  '', 21),
+  ('Standweitsprung',   'm',  'sprung', 'higher', false, 'self',  '', 22),
+  ('Schocken vorwärts', 'm',  'sprung', 'higher', false, 'self',  '', 23),
+  ('Schocken rückwärts','m',  'sprung', 'higher', false, 'self',  '', 24),
   ('Reißen',            'kg', 'kraft',  'higher', false, 'self',  '1RM', 30),
   ('Umsetzen',          'kg', 'kraft',  'higher', false, 'self',  '1RM', 31),
   ('Kniebeuge',         'kg', 'kraft',  'higher', false, 'self',  '1RM', 32),
@@ -117,6 +127,18 @@ begin
                       else greatest(new.value_left, new.value_right) end;
   end if;
   if new.value is null then raise exception 'Bitte einen Wert eintragen'; end if;
+  -- Wer hat eingetragen? Athleten dürfen nur Werte ändern/löschen, die sie selbst eingetragen haben.
+  -- Korrigiert ein Trainer den Wert eines Athleten, gilt er als vom Trainer eingetragen und ist für den Athleten fest.
+  if auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      if new.entered_by is null or not public.is_staff() then new.entered_by := auth.uid(); end if;
+    elsif not public.is_staff() then
+      new.entered_by := old.entered_by;
+    elsif old.user_id <> auth.uid()
+          and (new.value, new.value_left, new.value_right) is distinct from (old.value, old.value_left, old.value_right) then
+      new.entered_by := auth.uid();
+    end if;
+  end if;
   return new;
 end $$;
 drop trigger if exists test_results_fill on public.test_results;
@@ -204,7 +226,8 @@ drop policy if exists "normen: Trainer/Admin schreiben" on public.norms;
 create policy "normen: Trainer/Admin schreiben" on public.norms for all to authenticated
   using (public.is_staff()) with check (public.is_staff());
 
--- Testergebnisse: eigene + Trainer/Admin lesen. Krafttests trägt jeder selbst ein, Sprint/Sprung nur Trainer/Admin.
+-- Testergebnisse: eigene + Trainer/Admin lesen. Jeder trägt die eigenen Werte ein (außer der Trainer stellt einen Test auf „nur Trainer“).
+-- Ändern und löschen können Athleten nur Werte, die sie selbst eingetragen haben (siehe test_results_fill).
 drop policy if exists "testwerte: lesen" on public.test_results;
 create policy "testwerte: lesen" on public.test_results for select to authenticated
   using (public.is_staff() or (public.is_member() and user_id = auth.uid()));

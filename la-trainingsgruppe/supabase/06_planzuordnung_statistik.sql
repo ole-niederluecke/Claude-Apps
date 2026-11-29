@@ -112,7 +112,7 @@ begin
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
   if extract(isodow from p_week) <> 1 then raise exception 'Die Woche muss an einem Montag beginnen'; end if;
   perform public.compact_attendance();
-  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 28) then
+  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 7) then
     return;
   end if;
   insert into public.session_weeks (week_start) values (p_week) on conflict do nothing;

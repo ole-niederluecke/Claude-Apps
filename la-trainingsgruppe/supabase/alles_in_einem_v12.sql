@@ -1,7 +1,7 @@
--- Trainingsgruppe App: Datenbank, Stand 11 (alle Teile 01–09 in einer Datei)
+-- Trainingsgruppe App: Datenbank, Stand 12 (alle Teile 01–10 in einer Datei)
 -- Einmal komplett im Supabase SQL-Editor ausführen. Geht für die Ersteinrichtung und für jedes Update:
 -- alle Teile dürfen mehrfach laufen, vorhandene Daten bleiben erhalten.
--- Diese Datei wird aus 01_…sql bis 09_…sql zusammengesetzt; Änderungen bitte in den Einzeldateien machen.
+-- Diese Datei wird aus 01_…sql bis 10_…sql zusammengesetzt; Änderungen bitte in den Einzeldateien machen.
 
 
 -- ═════════════════════════ 01_grundlage.sql ═════════════════════════
@@ -50,6 +50,8 @@ create table if not exists public.profiles (
 );
 -- trainiert selbst mit (null = Standard: Athleten ja, Trainer/Admins nein); Details in Teil 4
 alter table public.profiles add column if not exists trains boolean;
+-- Trainingstagebuch an/aus (stellt jede Person selbst ein); Details in Teil 10
+alter table public.profiles add column if not exists diary boolean not null default false;
 
 -- ───────────────────────── Hilfsfunktionen ─────────────────────────
 -- security definer: lesen die eigene Rolle, ohne an RLS hängen zu bleiben.
@@ -112,6 +114,14 @@ begin
   if new.id <> old.id then
     raise exception 'Die ID eines Profils kann nicht geändert werden';
   end if;
+  -- Ab dem Beitrittsdatum zählt die Trainingsbeteiligung; es darf über die App nicht verschoben werden
+  if new.created_at is distinct from old.created_at then
+    raise exception 'Das Beitrittsdatum kann nicht geändert werden';
+  end if;
+  -- Das Tagebuch schaltet jede Person nur für sich selbst an oder aus
+  if old.id <> me and new.diary is distinct from old.diary then
+    raise exception 'Das Trainingstagebuch stellt jede Person selbst ein';
+  end if;
   -- Trainingsgruppe wurde gelöscht → Zuordnung wird automatisch geleert (on delete set null)
   if new.plan_group_id is null and old.plan_group_id is not null
      and not exists (select 1 from public.plan_groups where id = old.plan_group_id)
@@ -137,6 +147,10 @@ begin
   if my not in ('admin', 'trainer') then
     if new.approved <> old.approved or new.plan_group_id is distinct from old.plan_group_id then
       raise exception 'Freischaltung und Trainingsgruppe dürfen nur Trainer und Admins ändern';
+    end if;
+    -- sonst könnte sich ein Athlet selbst aus Terminen und Statistik herausnehmen
+    if new.trains is distinct from old.trains then
+      raise exception '„Trainiert mit“ dürfen nur Trainer und Admins ändern';
     end if;
   end if;
   if old.role = 'admin' and old.approved and (new.role <> 'admin' or not new.approved)
@@ -367,8 +381,8 @@ declare
 begin
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
   if extract(isodow from p_week) <> 1 then raise exception 'Die Woche muss an einem Montag beginnen'; end if;
-  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 28) then
-    return;  -- nur für die nahe Zukunft
+  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 7) then
+    return;  -- nur letzte, diese und nächste Woche (mehr ruft die App nicht auf)
   end if;
   insert into public.session_weeks (week_start) values (p_week) on conflict do nothing;
   if not found then return; end if;
@@ -576,23 +590,33 @@ create table if not exists public.test_types (
   category   text not null default 'sonstiges' check (category in ('sprint', 'sprung', 'kraft', 'sonstiges')),
   better     text not null default 'higher' check (better in ('higher', 'lower')),
   sides      boolean not null default false,               -- links/rechts getrennt (z. B. 5er Hop)
-  entry      text not null default 'staff' check (entry in ('staff', 'self')),  -- wer einträgt
+  entry      text not null default 'self' check (entry in ('staff', 'self')),   -- wer einträgt: Athlet selbst (Standard) oder nur Trainer
   note       text not null default '' check (length(note) <= 200),
   sort_order int not null default 0,
   active     boolean not null default true
 );
 
+alter table public.test_types alter column entry set default 'self';
+-- Ab Stand 12 tragen Athleten alle Testwerte selbst ein (Trainer können korrigieren).
+-- Läuft nur einmal beim Update von einem älteren Stand; danach bleibt die Einstellung je Test, wie der Trainer sie setzt.
+do $$
+declare v int := 0;
+begin
+  begin execute 'select public.sql_version()' into v; exception when undefined_function then v := 0; end;
+  if coalesce(v, 0) < 12 then update public.test_types set entry = 'self' where entry = 'staff'; end if;
+end $$;
+
 -- Vorlagen nur bei der Ersteinrichtung (leere Tabelle), damit gelöschte oder umbenannte Tests nicht wiederkommen
 insert into public.test_types (name, unit, category, better, sides, entry, note, sort_order)
 select * from (values
-  ('30m fliegend',      's',  'sprint', 'lower',  false, 'staff', '30m Anlauf', 10),
-  ('80m',               's',  'sprint', 'lower',  false, 'staff', 'Kurzsprint', 11),
-  ('300m',              's',  'sprint', 'lower',  false, 'staff', 'Langsprint', 12),
-  ('5er Hop',           'm',  'sprung', 'higher', true,  'staff', 'aus dem Stand, bester Versuch je Bein', 20),
-  ('10er SPL',          'm',  'sprung', 'higher', false, 'staff', '', 21),
-  ('Standweitsprung',   'm',  'sprung', 'higher', false, 'staff', '', 22),
-  ('Schocken vorwärts', 'm',  'sprung', 'higher', false, 'staff', '', 23),
-  ('Schocken rückwärts','m',  'sprung', 'higher', false, 'staff', '', 24),
+  ('30m fliegend',      's',  'sprint', 'lower',  false, 'self',  '30m Anlauf', 10),
+  ('80m',               's',  'sprint', 'lower',  false, 'self',  'Kurzsprint', 11),
+  ('300m',              's',  'sprint', 'lower',  false, 'self',  'Langsprint', 12),
+  ('5er Hop',           'm',  'sprung', 'higher', true,  'self',  'aus dem Stand, bester Versuch je Bein', 20),
+  ('10er SPL',          'm',  'sprung', 'higher', false, 'self',  '', 21),
+  ('Standweitsprung',   'm',  'sprung', 'higher', false, 'self',  '', 22),
+  ('Schocken vorwärts', 'm',  'sprung', 'higher', false, 'self',  '', 23),
+  ('Schocken rückwärts','m',  'sprung', 'higher', false, 'self',  '', 24),
   ('Reißen',            'kg', 'kraft',  'higher', false, 'self',  '1RM', 30),
   ('Umsetzen',          'kg', 'kraft',  'higher', false, 'self',  '1RM', 31),
   ('Kniebeuge',         'kg', 'kraft',  'higher', false, 'self',  '1RM', 32),
@@ -660,6 +684,18 @@ begin
                       else greatest(new.value_left, new.value_right) end;
   end if;
   if new.value is null then raise exception 'Bitte einen Wert eintragen'; end if;
+  -- Wer hat eingetragen? Athleten dürfen nur Werte ändern/löschen, die sie selbst eingetragen haben.
+  -- Korrigiert ein Trainer den Wert eines Athleten, gilt er als vom Trainer eingetragen und ist für den Athleten fest.
+  if auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      if new.entered_by is null or not public.is_staff() then new.entered_by := auth.uid(); end if;
+    elsif not public.is_staff() then
+      new.entered_by := old.entered_by;
+    elsif old.user_id <> auth.uid()
+          and (new.value, new.value_left, new.value_right) is distinct from (old.value, old.value_left, old.value_right) then
+      new.entered_by := auth.uid();
+    end if;
+  end if;
   return new;
 end $$;
 drop trigger if exists test_results_fill on public.test_results;
@@ -747,7 +783,8 @@ drop policy if exists "normen: Trainer/Admin schreiben" on public.norms;
 create policy "normen: Trainer/Admin schreiben" on public.norms for all to authenticated
   using (public.is_staff()) with check (public.is_staff());
 
--- Testergebnisse: eigene + Trainer/Admin lesen. Krafttests trägt jeder selbst ein, Sprint/Sprung nur Trainer/Admin.
+-- Testergebnisse: eigene + Trainer/Admin lesen. Jeder trägt die eigenen Werte ein (außer der Trainer stellt einen Test auf „nur Trainer“).
+-- Ändern und löschen können Athleten nur Werte, die sie selbst eingetragen haben (siehe test_results_fill).
 drop policy if exists "testwerte: lesen" on public.test_results;
 create policy "testwerte: lesen" on public.test_results for select to authenticated
   using (public.is_staff() or (public.is_member() and user_id = auth.uid()));
@@ -863,6 +900,10 @@ begin
   if not public.is_staff() and not public.week_is_open(s.session_date) then
     raise exception 'Die Anmeldung für diese Woche ist noch nicht geöffnet';
   end if;
+  -- Nachträglich zu- oder absagen würde die Trainingsbeteiligung verfälschen; das trägt der Trainer nach
+  if not public.is_staff() and s.session_date < (now() at time zone 'Europe/Berlin')::date then
+    raise exception 'Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.';
+  end if;
 
   insert into public.attendance (session_id, user_id, status, updated_at)
   values (p_session, p_user, p_status, now())
@@ -886,6 +927,9 @@ language plpgsql security definer set search_path = public as $$
 begin
   if p_user <> auth.uid() and not public.is_staff() then raise exception 'Keine Berechtigung'; end if;
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
+  if not public.is_staff() and (select session_date from public.sessions where id = p_session) < (now() at time zone 'Europe/Berlin')::date then
+    raise exception 'Dieses Training ist schon vorbei. Der Trainer kann die Antwort nachtragen.';
+  end if;
   update public.attendance set status = null, updated_at = now() where session_id = p_session and user_id = p_user;
   delete from public.attendance_private where session_id = p_session and user_id = p_user;
   insert into public.attendance_log (session_id, user_id, status, changed_by) values (p_session, p_user, 'cleared', auth.uid());
@@ -958,7 +1002,7 @@ create policy "feedback: lesen" on public.feedback for select to authenticated
   using (public.is_admin() or (public.is_member() and user_id = auth.uid()));
 drop policy if exists "feedback: schreiben" on public.feedback;
 create policy "feedback: schreiben" on public.feedback for insert to authenticated
-  with check (public.is_member() and (user_id = auth.uid() or public.is_admin()));
+  with check (public.is_member() and (public.is_admin() or (user_id = auth.uid() and status = 'neu' and admin_note = '')));
 drop policy if exists "feedback: ändern" on public.feedback;
 create policy "feedback: ändern" on public.feedback for update to authenticated
   using (public.is_admin() or (public.is_member() and user_id = auth.uid()))
@@ -1083,7 +1127,7 @@ begin
   if not public.is_member() then raise exception 'Keine Berechtigung'; end if;
   if extract(isodow from p_week) <> 1 then raise exception 'Die Woche muss an einem Montag beginnen'; end if;
   perform public.compact_attendance();
-  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 28) then
+  if p_week < (date_trunc('week', current_date)::date - 7) or p_week > (date_trunc('week', current_date)::date + 7) then
     return;
   end if;
   insert into public.session_weeks (week_start) values (p_week) on conflict do nothing;
@@ -1241,7 +1285,79 @@ revoke execute on function public.ping() from public;
 grant execute on function public.ping() to anon, authenticated;
 
 
+-- ═════════════════════════ 10_tagebuch_zeiten.sql ═════════════════════════
+-- Trainingsgruppe App, Teil 10: Laufzeiten (Tempoläufe) und Trainingstagebuch
+-- Voraussetzung: Teil 1–9 wurden ausgeführt. Kann erneut ausgeführt werden.
+
+-- ───────────────────────── Laufzeiten ─────────────────────────
+-- Athleten tragen nach Tempoläufen ihre Zeiten ein: je Training ein Eintrag mit allen Läufen.
+-- Sichtbar für die Person selbst und für Trainer/Admins – nicht für andere Athleten.
+create table if not exists public.run_logs (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  log_date   date not null,
+  title      text not null default '' check (length(title) <= 120),      -- z. B. „Tempoläufe“ (aus dem Plan)
+  runs       jsonb not null default '[]'                                  -- [{"d": 120, "t": 14.2}, …] Strecke in m, Zeit in s
+             check (jsonb_typeof(runs) = 'array' and jsonb_array_length(runs) between 1 and 40 and length(runs::text) <= 4000),
+  note       text not null default '' check (length(note) <= 300),       -- z. B. „Spikes, Gegenwind“; sieht auch der Trainer
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists run_logs_user_idx on public.run_logs (user_id, log_date);
+create index if not exists run_logs_date_idx on public.run_logs (log_date);
+
+drop trigger if exists run_logs_touch on public.run_logs;
+create trigger run_logs_touch before update on public.run_logs for each row execute function public.touch_updated_at();
+
+alter table public.run_logs enable row level security;
+revoke all on public.run_logs from anon;
+grant select, insert, update, delete on public.run_logs to authenticated;
+
+drop policy if exists "laufzeiten: lesen" on public.run_logs;
+create policy "laufzeiten: lesen" on public.run_logs for select to authenticated
+  using (public.is_staff() or (public.is_member() and user_id = auth.uid()));
+drop policy if exists "laufzeiten: eintragen" on public.run_logs;
+create policy "laufzeiten: eintragen" on public.run_logs for insert to authenticated
+  with check (public.is_staff() or (public.is_member() and user_id = auth.uid()));
+drop policy if exists "laufzeiten: ändern" on public.run_logs;
+create policy "laufzeiten: ändern" on public.run_logs for update to authenticated
+  using (public.is_staff() or (public.is_member() and user_id = auth.uid()))
+  with check (public.is_staff() or (public.is_member() and user_id = auth.uid()));
+drop policy if exists "laufzeiten: löschen" on public.run_logs;
+create policy "laufzeiten: löschen" on public.run_logs for delete to authenticated
+  using (public.is_staff() or (public.is_member() and user_id = auth.uid()));
+
+-- ───────────────────────── Trainingstagebuch ─────────────────────────
+-- Privat: Gefühl, Notiz und Gewichte sieht in der App ausschließlich die Person selbst –
+-- auch Trainer und Admins nicht. Deshalb ist das Tagebuch auch nicht im Backup enthalten.
+-- An-/ausschalten: profiles.diary (Teil 1), stellt jede Person selbst in den Einstellungen ein.
+create table if not exists public.diary_entries (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  entry_date date not null,
+  feeling    smallint check (feeling between 1 and 5),                    -- 1 = sehr schlecht … 5 = sehr gut
+  note       text not null default '' check (length(note) <= 2000),
+  weights    jsonb not null default '[]'                                  -- [{"name": "Kniebeuge", "kg": 80, "reps": "3x5"}, …]
+             check (jsonb_typeof(weights) = 'array' and jsonb_array_length(weights) <= 40 and length(weights::text) <= 6000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, entry_date)
+);
+
+drop trigger if exists diary_entries_touch on public.diary_entries;
+create trigger diary_entries_touch before update on public.diary_entries for each row execute function public.touch_updated_at();
+
+alter table public.diary_entries enable row level security;
+revoke all on public.diary_entries from anon;
+grant select, insert, update, delete on public.diary_entries to authenticated;
+
+drop policy if exists "tagebuch: nur selbst" on public.diary_entries;
+create policy "tagebuch: nur selbst" on public.diary_entries for all to authenticated
+  using (public.is_member() and user_id = auth.uid())
+  with check (public.is_member() and user_id = auth.uid());
+
+
 -- ═════════════════════════ Stand ═════════════════════════
 -- Die App liest diese Nummer und zeigt dem Admin, wenn ein Update fehlt.
-create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 11 $$;
+create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 12 $$;
 grant execute on function public.sql_version() to anon, authenticated;
