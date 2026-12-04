@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "16.11.2026 21:51";</script>
+<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "04.12.2026 16:14";</script>
 <style>
 :root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overscroll-behavior:none}
@@ -148,6 +148,7 @@ input{font:inherit;color:var(--fg)}
 .opts{display:flex;flex-direction:column}
 .opts .opt{display:grid;grid-template-columns:minmax(92px,30%) minmax(0,1fr);align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 .opts .opt.wide{grid-template-columns:minmax(0,1fr);gap:6px}
+@media (max-width:360px){.opts .seg button{font-size:12.5px;padding:5px 2px}}
 .opts .opt:first-child{border-top:0;padding-top:0}
 .opts .opt-label{font-size:14px;color:var(--fg)}
 /* every control fills the same column, options share it equally */
@@ -174,6 +175,22 @@ input{font:inherit;color:var(--fg)}
 .stepper output{min-width:64px;text-align:center;font-family:var(--display);font-size:22px;font-weight:600}
 .note{font-size:13px;color:var(--gold);background:var(--gold-soft);padding:8px 10px;border-radius:8px}
 
+.campad{display:flex;flex-direction:column;gap:10px;flex:1;justify-content:center}
+.camstat{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.camstat .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.camstat.ok .dot{background:var(--green);box-shadow:0 0 0 4px var(--green-soft)}
+.camstat.warn .dot{background:var(--gold)}
+.camstat.bad .dot{background:var(--red)}
+.camdarts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.camdarts span{min-height:58px;display:grid;place-items:center;border-radius:12px;border:2px dashed var(--line);font-family:var(--display);font-size:30px;font-weight:700}
+.camdarts span.f{border-style:solid;border-color:var(--fg);background:var(--surface-2)}
+.dboard{width:100%;height:auto;display:block;max-width:420px;margin:0 auto}
+.simwrap{cursor:crosshair;touch-action:manipulation}
+.simwrap svg{max-width:340px}
+.fold summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:"＋";font-weight:500}
+.fold[open] summary::after{content:"－"}
 .rules summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
 .rules summary::-webkit-details-marker{display:none}
 .rules summary::after{content:"＋";color:var(--muted);font-weight:500}
@@ -192,6 +209,12 @@ input{font:inherit;color:var(--fg)}
 .chip.on .badge{background:var(--green);color:var(--on-green)}
 .chip.c1.on{border-color:var(--red);background:var(--surface);box-shadow:inset 0 0 0 1px var(--red)} .chip.c1.on .badge{background:var(--red);color:var(--on-red)}
 .chip.c3.on{border-color:var(--gold);background:var(--surface);box-shadow:inset 0 0 0 1px var(--gold)} .chip.c3.on .badge{background:var(--gold);color:var(--surface)}
+.plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.prow{display:flex;align-items:center;gap:8px;min-height:42px;padding:6px 10px 6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-weight:600;text-align:left;min-width:0}
+.prow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.prow .badge{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--line);color:var(--muted)}
+.prow.on{background:var(--surface);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.prow.on .badge{background:var(--green);color:var(--on-green)}
 .field{flex:1;min-width:0;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2)}
 .field:focus{outline:2px solid var(--green);outline-offset:0}
 
@@ -236,6 +259,9 @@ table.cmp td.best{color:var(--green);font-weight:700}
 .duel-score .ds{font-family:var(--display);font-size:40px;font-weight:700;line-height:1}
 .duel-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--surface-2)}
 .duel-bar i{display:block;height:100%}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.trio > div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.trio b{font-family:var(--display);font-size:32px;line-height:1}
 .duel ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 
 /* Tournament */
@@ -301,6 +327,9 @@ button.pc{cursor:pointer}
 .peek button b{font-family:var(--display);font-size:17px}
 .peek button.on{border-color:var(--red);color:var(--red)}
 .peek button.out{opacity:.5}
+.pc-big.live{color:var(--green)}
+.pc-big.live.bad{color:var(--red)}
+.pc-co.bad{color:var(--red)}
 .pc-co{font-family:var(--display);font-size:18px;font-weight:600;color:var(--green);min-height:22px;letter-spacing:.04em}
 .pc-place{font-family:var(--display);font-size:18px;font-weight:700;color:var(--gold)}
 .pc-meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
@@ -335,6 +364,11 @@ button.pc{cursor:pointer}
 .pad .kgrid,.pad .dkeys{flex:1;grid-auto-rows:minmax(34px,1fr);max-height:400px;min-height:0}
 /* player cards are always shown whole; the keypad takes what is left */
 .game .board:has(.pcs){flex:0 0 auto}
+/* Cricket: the tally scrolls if needed, the input always stays whole */
+.game:has(.board .ctab) .board{flex:1 1 0;min-height:0}
+.game:has(.board .ctab) .pad{flex:0 0 auto}
+.game:has(.board .ctab) .pad .dkeys{flex:none}
+@media (max-height:700px){ .ctab th,.ctab td{padding:3px 4px} .ctab .mk{width:24px;height:24px} .ctab .tg{font-size:19px} .ctab .pp{font-size:24px} .ctab thead th{padding:6px 4px 4px} }
 .kdisp output::before{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-height:700px){
   .pc{padding:9px 12px}
@@ -349,6 +383,8 @@ button.pc{cursor:pointer}
 .pad .bigkeys,.pad .kpad{flex:1;grid-auto-rows:minmax(64px,1fr);max-height:260px}
 .pad .bigkeys button{height:auto}
 .padtop{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.vline{display:flex;gap:4px;flex:none}
+.vline b{min-width:38px;padding:2px 6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--display);font-size:16px;text-align:center}
 .padtop .whose{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .kdisp{display:flex;gap:6px}
 .kdisp .rest{flex:none;min-width:86px;height:48px;border-radius:10px;background:var(--gold-soft);border:1px solid var(--gold);color:var(--fg);font-weight:600}
@@ -381,6 +417,8 @@ button.pc{cursor:pointer}
 .dkeys.m3 button.nk{background:var(--red-soft);border-color:var(--red)}
 .dextra{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .dextra button{height:46px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--display);font-size:22px;font-weight:600}
+.dkeys button:disabled{opacity:.25;text-decoration:line-through}
+.dkeys.cr .zero{font-family:var(--body);font-size:16px;font-weight:700}
 .dextra .zero,.dkeys .zero{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .kpad{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .kpad button{min-height:56px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;padding:4px 6px}
@@ -509,16 +547,16 @@ const liveHistory = () => S.history.filter(h => !h.deleted && h.res && MODES[h.m
 /* Standalone build (own web address, installable): data lives on the device only */
 const STANDALONE = !!window.OELWG_STANDALONE;
 const Sync = {db:null, uid:null, status: STANDALONE ? "device" : "local", dirty:new Set(), timer:null, busy:false};
-const SYNC_TEXT = {device:"Auf diesem Gerät gespeichert", local:"Nur auf diesem Gerät", loading:"Lädt …", saving:"Speichert …", ok:"In deinem Konto gespeichert", offline:"Nicht verbunden, speichert später", full:"Speicher voll"};
+const SYNC_TEXT = {bridge:"Auf dem Mac gespeichert (Darts-Brücke)", device:"Auf diesem Gerät gespeichert", local:"Nur auf diesem Gerät", loading:"Lädt …", saving:"Speichert …", ok:"In deinem Konto gespeichert", offline:"Nicht verbunden, speichert später", full:"Speicher voll"};
 function syncHTML(){ const c = Sync.status === "ok" ? "ok" : (Sync.status === "offline" || Sync.status === "full") ? "warn" : ""; return `<div id="sync" class="sync ${c}">${SYNC_TEXT[Sync.status]}${Sync.status === "offline" && Sync.lastError ? " · Grund: " + esc(Sync.lastError) : ""}</div>`; }
-const syncCls = () => Sync.status === "ok" || Sync.status === "device" ? "ok" : (Sync.status === "offline" || Sync.status === "full") ? "warn" : "";
+const syncCls = () => Sync.status === "ok" || Sync.status === "device" || Sync.status === "bridge" ? "ok" : (Sync.status === "offline" || Sync.status === "full") ? "warn" : "";
 function setSync(s){ Sync.status = s; const el = $("#sync"); if (el) el.outerHTML = syncHTML(); const d = $("#syncdot"); if (d) d.className = "dot " + syncCls(); }
 function save(keys){
   lsSet(LS_DATA, S);
   if (keys) [].concat(keys).forEach(k => Sync.dirty.add(k));
   schedulePush();
 }
-function schedulePush(){ if (!Sync.db) return; clearTimeout(Sync.timer); Sync.timer = setTimeout(pushRemote, 700); }
+function schedulePush(){ if (!Sync.db && !window.OELWG_BRIDGE) return; clearTimeout(Sync.timer); Sync.timer = setTimeout(() => window.OELWG_BRIDGE ? bridgePush() : pushRemote(), 700); }
 async function pushRemote(){
   if (!Sync.db || !Sync.dirty.size) return;
   if (Sync.busy) { schedulePush(); return; }
@@ -576,6 +614,7 @@ async function pullRemote(){
   } catch (e) { setSync("offline"); }
 }
 async function initSync(){
+  if (window.OELWG_BRIDGE) { await bridgePull(); camStart(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !Sync.busy) bridgePull(); }); return; }
   if (STANDALONE) { try { await navigator.storage?.persist?.(); } catch (e) {} return; }
   try {
     if (!window.claude || !window.claude.use) return;
@@ -687,6 +726,7 @@ const OPTS = {
     INPUT_OPT,
   ],
 };
+const CAM_OPT = {k: "cam", label: "Kamera (Autodarts)", type: "seg", vals: [["off", "Aus"], ["on", "An"]]};
 const START_OPT = {k:"startMode", label:"Wer beginnt?", wide: true, type:"seg", vals:[["order","Reihenfolge"],["bull","Ausbullen"],["random","Zufall"]]};
 const OUT_LABEL = {double:"Double Out", master:"Master Out", straight:"Single Out"};
 
@@ -757,7 +797,8 @@ function finishGame(){
   const rec = {id: uid(), mode: G.mode, date: G.endedAt, updatedAt: G.endedAt, settings: G.settings, pids: G.pids, names: G.names,
     winner: G.pids[order[0]], rank: {}, res: {}};
   order.forEach((i, k) => rec.rank[G.pids[i]] = k + 1);
-  G.pids.forEach((id, i) => rec.res[id] = E.result(G, i));
+  G.pids.forEach((id, i) => { rec.res[id] = E.result(G, i); const c = G.p[i].cam; if (c) rec.res[id].cam = {...c, pts: c.pts.slice(-150)}; });
+  if (G.settings.cam === "on") rec.cam = true;
   if (G.tournament) rec.tournament = G.tournament.tid;
   if (G.wg && G.wg.winner === order[0]) {
     const w = G.wg, reasons = [w.bull && "Finish übers Bull", w.big && "100+ Finish", w.over200 && "Gegner über 200 Rest", w.tons && "3+ Aufnahmen mit 100+ im Leg"].filter(Boolean);
@@ -1002,13 +1043,14 @@ const ENGINES = {
         const on = i === G.cur && !G.finished;
         const avg = p.st.darts ? p.st.pts / p.st.darts * 3 : 0;
         const left = st.input === "darts" && on ? 3 - G.visit.length : 3;
+        const live = liveRest(i);
         const co = on && p.isIn ? checkout(p.rem, left, st.outRule) : null;
         const legs = st.sets > 1 ? `Sets ${p.sets} · Legs ${p.legs}` : `Legs ${p.legs}/${st.legs}`;
         return card(i, `<div class="pc-top"><span class="pc-name">${esc(G.names[i])}${i === G.legStarter ? ' <span class="muted small" title="Anwurf">●</span>' : ""}</span><span class="pc-legs num">${legs}</span></div>
-          <div class="pc-big num">${p.fin ? "✓" : p.rem}</div>
-          ${p.fin ? placeTag(i) : `<div class="pc-co">${co ? esc(co.join(" · ")) : (!p.isIn && on ? "Double zum Einstieg" : "")}</div>`}
+          <div class="pc-big num ${live ? (live.bad ? "live bad" : "live") : ""}">${p.fin ? "✓" : live ? live.big : p.rem}</div>
+          ${p.fin ? placeTag(i) : live ? `<div class="pc-co ${live.bad ? "bad" : ""}">${esc(live.line)}</div>` : `<div class="pc-co">${co ? esc(co.join(" · ")) : (!p.isIn && on ? "Double zum Einstieg" : "")}</div>`}
           <div class="pc-meta num"><span>Ø ${fmt1(avg)}</span><span>Letzte: ${p.last == null ? "–" : esc(p.last)}</span><span>Darts: ${p.legDarts + (on ? G.visit.length : 0)}</span></div>
-          ${on && st.input === "darts" ? vchips(G.visit) : ""}`);
+`);
       }).join("") + `</div>` + starterHint();
     },
     pad(G){ return G.settings.input === "darts" ? dartPad(false) : visitPad(); },
@@ -1029,7 +1071,7 @@ const ENGINES = {
         return `<tr class="${closed ? "closed" : ""}"><th class="tg">${t === 25 ? "B" : t}</th>${G.p.map((p, i) => `<td class="${i === G.cur ? "on" : ""} ${p.fin ? "fin" : ""}">${markSVG(p.marks[t])}</td>`).join("")}</tr>`;
       }).join("");
       return `<div class="tbl-scroll"><table class="ctab"><thead><tr><th class="tg"></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-        ${pick ? `<p class="hint">Tippe auf einen Namen, damit dieser Spieler beginnt.</p>` : `<div class="pc-sub" style="margin-top:10px">${vchips(G.visit)}</div>`}`;
+        ${pick ? `<p class="hint">Tippe auf einen Namen, damit dieser Spieler beginnt.</p>` : ""}`;
     },
     pad(){ return dartPad(true); },
     ranking(G){ const ct = G.settings.variant === "cutthroat"; return rankRest((a, b) => (ct ? a.pts - b.pts : b.pts - a.pts) || (b.mk - a.mk)); },
@@ -1125,11 +1167,11 @@ const ENGINES = {
     title(G){ const p = G.p[G.cur]; return `Checkout ${p.target} · Versuch ${Math.min(p.att, G.settings.attempts)}/${G.settings.attempts}`; },
     board(G){
       return `<div class="pcs n${G.pids.length}">` + G.p.map((p, i) => {
-        const on = i === G.cur && !G.finished, rem = p.rem - (on ? G.vsum || 0 : 0);
+        const on = i === G.cur && !G.finished, live = liveRest(i), rem = live ? live.big : p.rem - (on ? G.vsum || 0 : 0);
         const co = on ? checkout(rem, G.settings.input === "darts" ? 3 - G.visit.length : 3, "double") : null;
         return card(i, `<div class="pc-top"><span class="pc-name">${esc(G.names[i])}</span><span class="pc-legs num">Ziel ${p.target} · ${p.done ? "fertig" : "Aufnahme " + (p.vInAtt + 1) + "/3"}</span></div>
-        <div class="pc-big num">${rem}</div>
-        <div class="pc-co">${co ? esc(co.join(" · ")) : ""}</div>
+        <div class="pc-big num ${live ? (live.bad ? "live bad" : "live") : ""}">${rem}</div>
+        <div class="pc-co ${live && live.bad ? "bad" : ""}">${live ? esc(live.line) : co ? esc(co.join(" · ")) : ""}</div>
         <div class="dots">${p.hist.map(h => `<i class="${h ? "h3" : "h0"}"></i>`).join("")}</div>
         <div class="pc-meta num"><span>Gecheckt: ${p.succ}</span><span>Höchstes: ${p.best || "–"}</span></div>
         ${on && G.settings.input === "darts" ? vchips(G.visit) : ""}`);
@@ -1168,7 +1210,9 @@ function table(head, rows, hiIdx, cls = ""){
 /* ================= Pads ================= */
 function padTop(){
   const left = G.mode === "x01" || G.mode === "c121" ? ` · Rest ${G.p[G.cur].rem - (G.vsum || 0)}` : "";
-  return `<div class="padtop"><span class="whose">${esc(G.names[G.cur])} ist dran${left}</span>${G.visit.length ? `<span class="small muted">Dart ${G.visit.length + 1} von 3</span>` : ""}</div>`;
+  const darts = G.visit.length && (G.mode === "x01" || G.mode === "cricket" || G.mode === "score" || G.mode === "c121")
+    ? `<span class="vline">${G.visit.map(d => `<b>${esc(d)}</b>`).join("")}</span>` : G.visit.length ? `<span class="small muted">Dart ${G.visit.length + 1} von 3</span>` : "";
+  return `<div class="padtop"><span class="whose">${esc(G.names[G.cur])} ist dran${left}</span>${darts}</div>`;
 }
 /* Dynamic shortcuts: the player's most frequent visit scores (all X01 games plus this one) */
 const DEFAULT_QUICK = [26, 41, 45, 57, 60, 81, 85, 100];
@@ -1183,8 +1227,19 @@ function quickFor(){
   for (const d of DEFAULT_QUICK) if (top.length < 8 && !top.includes(d)) top.push(d);
   return top.sort((a, b) => a - b);
 }
-/* Instant score: while typing, show the rest and a checkout route before confirming */
-function instantHTML(){
+/* Instant score: while typing, the active card already shows the new rest and its checkout route */
+function liveRest(i){
+  if (prefs.instant === "off" || UI.kp === "" || i !== G.cur || G.finished || !(G.mode === "x01" || G.mode === "c121") || G.settings.input === "darts") return null;
+  const t = parseInt(UI.kp, 10), rem = G.p[i].rem, out = G.mode === "x01" ? G.settings.outRule : "double";
+  if (t > 180 || !POSSIBLE.has(t)) return {big: rem, line: "nicht möglich", bad: true};
+  const nr = rem - t;
+  if (nr < 0 || (out !== "straight" && nr === 1) || (nr === 0 && !checkout(t, 3, out))) return {big: rem, line: "Bust", bad: true};
+  if (nr === 0) return {big: 0, line: "Check-out!"};
+  const co = checkout(nr, 3, out);
+  return {big: nr, line: co ? co.join(" · ") : ""};
+}
+function instantHTML(){ return ""; }
+function instantOld(){
   if (prefs.instant === "off" || UI.kp === "" || !(G.mode === "x01" || G.mode === "c121")) return "";
   const t = parseInt(UI.kp, 10), rem = G.p[G.cur].rem, out = G.mode === "x01" ? G.settings.outRule : "double";
   if (t > 180 || !POSSIBLE.has(t)) return `<span class="kprev bad">nicht möglich</span>`;
@@ -1211,9 +1266,12 @@ function dartPad(cricket){
   const mods = `<div class="mods">${[[2,"Double"],[3,"Triple"]].map(([v, l]) => `<button class="${m === v ? "on" : ""}" data-act="mult" data-v="${v}" aria-pressed="${m === v}">${l}${m === v ? " aktiv" : ""}</button>`).join("")}</div>`;
   const nums = cricket ? [20,19,18,17,16,15] : Array.from({length:20}, (_, i) => i + 1);
   const pre = m === 3 ? "T" : m === 2 ? "D" : "";
-  const keys = nums.map(n => `<button class="nk" data-act="dart" data-v="${n}">${pre}${n}</button>`).join("");
+  /* in Cricket a number everybody has closed can no longer be picked */
+  const dead = n => cricket && (G.p.length > 1 ? G.p.every(p => p.marks[n] >= 3) : G.p[0].marks[n] >= 3);
+  const keys = nums.map(n => `<button class="nk" data-act="dart" data-v="${n}" ${dead(n) ? "disabled" : ""}>${pre}${n}</button>`).join("");
   const extra = `<button class="zero" data-act="dart" data-v="0">0</button><button data-act="dart" data-v="25" data-m="1">25</button><button data-act="dart" data-v="25" data-m="2">Bull</button>`;
-  return cricket ? `${mods}<div class="dkeys cr m${m}">${keys}${extra}</div>`
+  const crExtra = `<button class="zero" data-act="endvisit">Weiter</button><button data-act="dart" data-v="25" data-m="1" ${dead(25) ? "disabled" : ""}>25</button><button data-act="dart" data-v="25" data-m="2" ${dead(25) ? "disabled" : ""}>Bull</button>`;
+  return cricket ? `${mods}<div class="dkeys cr m${m}">${keys}${crExtra}</div>`
     : `${mods}<div class="dkeys m${m}">${keys}</div><div class="dextra">${extra}</div>`;
 }
 
@@ -1387,7 +1445,18 @@ function x01Section(pids, list, multi){
   const tableHTML = cmpTable(pids, rows);
   if (!tableHTML) return "";
   const series = pids.map((id, i) => ({c: i + 1, vals: agg[id] ? agg[id].r.slice(0, 20).reverse().map(avgOf) : []}));
-  return `<section class="panel"><h2 class="h3">X01</h2>${tableHTML}${series.some(s => s.vals.length > 1) ? `<div class="opt-label">Average-Verlauf, letzte 20 Spiele</div>${trend(series)}` : ""}</section>`;
+  return `<section class="panel"><h2 class="h3">X01</h2>${tableHTML}${series.some(s => s.vals.length > 1) ? `<div class="opt-label">Average-Verlauf, letzte 20 Spiele</div>${trend(series)}` : ""}${favVisits(pids, agg)}</section>`;
+}
+/* the scores each player throws most often (from games since the shortcuts feature) */
+function favVisits(pids, agg){
+  const tops = pids.map(id => {
+    const cnt = {}; for (const r of agg[id]?.r || []) for (const [k, n] of Object.entries(r.vf || {})) cnt[k] = (cnt[k] || 0) + n;
+    const total = Object.values(cnt).reduce((a, b) => a + b, 0);
+    return {total, list: Object.entries(cnt).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 6)};
+  });
+  if (!tops.some(t => t.total)) return "";
+  const rows = Array.from({length: 6}, (_, k) => `<tr><th>${k + 1}.</th>${tops.map(t => { const e = t.list[k]; return `<td>${e ? `<b>${e[0]}</b> <span class="muted">${e[1]}× · ${Math.round(e[1] / t.total * 100)} %</span>` : "–"}</td>`; }).join("")}</tr>`).join("");
+  return `<div class="opt-label">Beliebteste Aufnahmen</div><div class="tbl-scroll"><table class="tbl cmp num"><thead><tr><th></th>${pids.map((id, i) => `<th><span class="who c${i + 1}">${esc(pname(id))}</span></th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function cricketSection(pids, list, multi){
   const agg = {};
@@ -1419,6 +1488,40 @@ function trainingSection(pids, list){
   ]);
   return t ? `<section class="panel"><h2 class="h3">Trainingsspiele</h2>${t}</section>` : "";
 }
+/* Camera statistics: built from the hit positions Autodarts reports */
+function camSection(pids, list){
+  const agg = {};
+  for (const id of pids) {
+    const cs = list.map(h => h.res[id]?.cam).filter(Boolean);
+    if (!cs.length) { agg[id] = null; continue; }
+    const a = {games: cs.length, d: 0, b: 0, t: 0, db: 0, grp: [], pts: [], sg: {}};
+    for (const c of cs) { a.d += c.d; a.b += c.b; a.t += c.t; a.db += c.db; a.grp.push(...(c.grp || [])); a.pts.push(...(c.pts || [])); for (const [k, n] of Object.entries(c.sg || {})) a.sg[k] = (a.sg[k] || 0) + n; }
+    a.on = a.d - a.b;
+    const mx = a.pts.reduce((q, p) => q + p[0], 0) / (a.pts.length || 1), my = a.pts.reduce((q, p) => q + p[1], 0) / (a.pts.length || 1);
+    const r = a.pts.length > 2 ? Math.sqrt(a.pts.reduce((s, [x, y]) => s + (x - mx) ** 2 + (y - my) ** 2, 0) / a.pts.length) * MM : null;
+    a.spread = r;
+    agg[id] = a;
+  }
+  const A = (id, f) => agg[id] ? f(agg[id]) : null;
+  const mean = arr => arr.reduce((s, x) => s + x, 0) / arr.length;
+  const fav = a => Object.entries(a.sg).sort((x, y) => y[1] - x[1])[0];
+  const t = cmpTable(pids, [
+    ["Spiele mit Kamera", id => A(id, a => V(a.games))],
+    ["Erkannte Darts", id => A(id, a => V(a.d))],
+    ["Grouping Ø", id => A(id, a => a.grp.length ? V(mean(a.grp), Math.round(mean(a.grp)) + " mm") : null), "lo"],
+    ["Bestes Grouping", id => A(id, a => a.grp.length ? V(Math.min(...a.grp), Math.round(Math.min(...a.grp)) + " mm") : null), "lo"],
+    ["Streuung", id => A(id, a => a.spread != null ? V(a.spread, Math.round(a.spread) + " mm") : null), "lo"],
+    ["Triple-Anteil", id => A(id, a => a.on ? V(a.t / a.on, pct(a.t, a.on)) : null), "hi"],
+    ["Doppel-Anteil", id => A(id, a => a.on ? V(a.db / a.on, pct(a.db, a.on)) : null), "hi"],
+    ["Abpraller", id => A(id, a => V(a.b, a.b + " · " + pct(a.b, a.d))), "lo"],
+    ["Lieblingsfeld", id => A(id, a => { const f = fav(a); return f ? V(null, `${f[0]} · ${pct(f[1], a.on)}`) : null; })],
+  ].map(r => r[0] === "Lieblingsfeld" ? [r[0], id => { const v = r[1](id); return v ? {v: 0, t: v.t} : null; }] : r));
+  const dots = pids.map((id, i) => ({c: i + 1, pts: (agg[id]?.pts || []).slice(-300)})).filter(d => d.pts.length);
+  return `<section class="panel"><h2 class="h3">Kamera-Statistik</h2>${t}
+    <p class="muted small" style="margin:0">Grouping: mittlerer Abstand der drei Darts einer Aufnahme zu ihrem Mittelpunkt. Streuung: wie weit alle Darts im Mittel um ihren gemeinsamen Mittelpunkt liegen. Die Millimeter rechnet die App aus den Autodarts-Koordinaten um (Doppelring außen = 170 mm).</p></section>
+    ${dots.length ? `<section class="panel"><h2 class="h3">Heatmap <span class="small muted">letzte ${Math.max(...dots.map(d => d.pts.length))} Darts pro Spieler</span></h2>${boardSVG(dots, {label: "Trefferbild", dot: 0.02, op: 0.7})}
+      <div class="legend">${pids.map((id, i) => agg[id] ? `<span class="who c${i + 1}">${esc(pname(id))}</span>` : "").join("")}</div></section>` : ""}`;
+}
 /* WG tally: only appears once there are 501 games between Ole, Fabi and Lukas */
 function wgSection(list){
   const games = list.filter(h => h.wg);
@@ -1448,29 +1551,38 @@ function trend(series){
     <text x="${pl - 6}" y="${y(max) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${max}</text><text x="${pl - 6}" y="${y(min) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${min}</text>
     ${lines}<text x="${pl}" y="${H - 3}" font-size="11" fill="var(--muted)">älter</text><text x="${W - pr}" y="${H - 3}" text-anchor="end" font-size="11" fill="var(--muted)">neuestes Spiel</text></svg>`;
 }
+/* Head to head: only games with exactly these players (two of them, or all three when three are picked) */
 function duelsSection(pids, list){
   if (pids.length < 2) return `<p class="muted small" style="margin:0">Wähle oben einen zweiten oder dritten Spieler, um die direkten Duelle zu sehen.</p>`;
+  const only = ids => list.filter(h => h.pids.length === ids.length && ids.every(id => h.pids.includes(id)));
   const pairs = []; for (let i = 0; i < pids.length; i++) for (let j = i + 1; j < pids.length; j++) pairs.push([i, j]);
-  return `<section><h2 class="h2">Direkte Duelle</h2><div style="display:flex;flex-direction:column;gap:10px">${pairs.map(([i, j]) => {
-    const a = pids[i], b = pids[j], games = list.filter(h => h.pids.includes(a) && h.pids.includes(b));
-    if (!games.length) return `<div class="duel"><div class="duel-score"><span class="who c${i + 1}">${esc(pname(a))}</span><span class="ds num">–</span><span class="who c${j + 1}">${esc(pname(b))}</span></div><div class="small muted">Noch kein gemeinsames Spiel.</div></div>`;
-    let wa = 0, wb = 0, la = 0, lb = 0; const xa = {pts: 0, darts: 0}, xb = {pts: 0, darts: 0}; let nx = 0, nc = 0, nk = 0;
+  const cards = pairs.map(([i, j]) => {
+    const a = pids[i], b = pids[j], games = only([a, b]);
+    const name = (k, id) => `<span class="who c${k + 1}">${esc(pname(id))}</span>`;
+    if (!games.length) return `<div class="duel"><div class="duel-score">${name(i, a)}<span class="ds num">–</span>${name(j, b)}</div><div class="small muted">Noch kein Duell zu zweit.</div></div>`;
+    let wa = 0, wb = 0, la = 0, lb = 0, nx = 0; const xa = {pts: 0, darts: 0}, xb = {pts: 0, darts: 0};
     for (const h of games) {
-      const ra = rankOf(h, a), rb = rankOf(h, b); if (ra < rb) wa++; else if (rb < ra) wb++;
-      if (h.mode === "x01") { nx++; la += h.res[a].legsWon || 0; lb += h.res[b].legsWon || 0; xa.pts += h.res[a].pts; xa.darts += h.res[a].darts; xb.pts += h.res[b].pts; xb.darts += h.res[b].darts; } else if (h.mode === "cricket") nc++; else nk++;
+      if (h.winner === a) wa++; else if (h.winner === b) wb++;
+      if (h.mode === "x01") { nx++; la += h.res[a].legsWon || 0; lb += h.res[b].legsWon || 0; xa.pts += h.res[a].pts; xa.darts += h.res[a].darts; xb.pts += h.res[b].pts; xb.darts += h.res[b].darts; }
     }
     const tot = wa + wb || 1;
-    const facts = [`${games.length} gemeinsame ${games.length === 1 ? "Partie" : "Partien"}`];
-    if (nx) facts.push(`X01: Legs ${la}:${lb}, Average ${fmt1(avgOf(xa))} zu ${fmt1(avgOf(xb))}`);
-    if (nc) facts.push(`${nc}× Cricket`);
-    const recent = games.slice(0, 4).map(h => { const ra = rankOf(h, a), rb = rankOf(h, b); const lead = ra < rb ? pname(a) : rb < ra ? pname(b) : null;
-      return `<li>${fmtDate(h.date)} · ${esc(MODES[h.mode].name)}${h.mode === "x01" ? " " + h.settings.start : ""}${h.pids.length > 2 ? ` (${h.pids.length} Spieler)` : ""} · ${lead ? esc(lead) + (h.pids.length > 2 ? " vorne" : " gewinnt") : "gleich"}${h.mode === "x01" ? ` · ${h.res[a].legsWon}:${h.res[b].legsWon}` : ""}</li>`; }).join("");
-    return `<div class="duel"><div class="duel-score"><span class="who c${i + 1}">${esc(pname(a))}</span><span class="ds num">${wa} : ${wb}</span><span class="who c${j + 1}">${esc(pname(b))}</span></div>
+    const facts = [`${games.length} ${games.length === 1 ? "Duell" : "Duelle"}`];
+    if (nx) facts.push(`Legs ${la}:${lb}`, `Ø ${fmt1(avgOf(xa))} zu ${fmt1(avgOf(xb))}`);
+    return `<div class="duel"><div class="duel-score">${name(i, a)}<span class="ds num">${wa} : ${wb}</span>${name(j, b)}</div>
       <div class="duel-bar"><i class="c${i + 1}" style="width:${wa / tot * 100}%;background:var(--pc)"></i><i class="c${j + 1}" style="width:${wb / tot * 100}%;background:var(--pc)"></i></div>
-      <div class="small muted">${facts.join(" · ")}</div><ul>${recent}</ul></div>`;
-  }).join("")}</div></section>`;
+      <div class="small muted">${facts.join(" · ")}</div></div>`;
+  });
+  if (pids.length === 3) {
+    const games = only(pids);
+    if (games.length) {
+      const wins = pids.map(id => games.filter(h => h.winner === id).length);
+      const place = pids.map(id => games.reduce((s, h) => s + rankOf(h, id), 0) / games.length);
+      cards.push(`<div class="duel"><div class="small muted" style="font-weight:600">Zu dritt · ${games.length} ${games.length === 1 ? "Spiel" : "Spiele"}</div>
+        <div class="trio">${pids.map((id, k) => `<div><span class="who c${k + 1}">${esc(pname(id))}</span><b class="num">${wins[k]}</b><span class="small muted">Siege · Ø Platz ${fmt1(place[k])}</span></div>`).join("")}</div></div>`);
+    }
+  }
+  return `<section><h2 class="h2">Direkte Duelle</h2><div style="display:flex;flex-direction:column;gap:10px">${cards.join("")}</div></section>`;
 }
-
 /* ================= Views ================= */
 const ICONS = {
   play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
@@ -1497,8 +1609,10 @@ function optHTML(o, val, prefix = "setOpt"){
 }
 function playerPicker(sel, act, max){
   const ps = players();
-  const chips = ps.map(p => { const i = sel.indexOf(p.id); return `<button class="chip ${i >= 0 ? "on" : ""}" data-act="${act}" data-v="${p.id}" aria-pressed="${i >= 0}"><span class="badge">${i >= 0 ? i + 1 : "+"}</span>${esc(p.name)}</button>`; }).join("");
-  return `${ps.length ? `<div class="chips">${chips}</div>` : `<div class="empty">Noch keine Spieler. Leg unten den ersten an.</div>`}
+  /* players who play come first, in throwing order; the others slide down */
+  const ordered = [...sel.map(id => ps.find(p => p.id === id)).filter(Boolean), ...ps.filter(p => !sel.includes(p.id))];
+  const rows = ordered.map(p => { const i = sel.indexOf(p.id); return `<button class="prow ${i >= 0 ? "on" : ""}" data-act="${act}" data-v="${p.id}" aria-pressed="${i >= 0}"><span class="badge">${i >= 0 ? i + 1 : "+"}</span><span class="nm">${esc(p.name)}</span></button>`; }).join("");
+  return `${ps.length ? `<div class="plist">${rows}</div>` : `<div class="empty">Noch keine Spieler. Leg unten den ersten an.</div>`}
     <div class="row" data-form="addp"><input class="field" id="np-name" placeholder="Neuer Spieler" maxlength="24" autocomplete="off" enterkeyhint="done"><button class="btn" type="button" data-act="addP">Hinzufügen</button></div>
     ${max && sel.length > max ? `<div class="note">Höchstens ${max} Spieler für diesen Modus.</div>` : ""}`;
 }
@@ -1511,7 +1625,7 @@ function orderList(sel){
 function viewSetup(){
   const id = UI.mode, M = MODES[id], st = UI.setup;
   const n = UI.sel.length, ok = n >= M.min && n <= M.max;
-  const opts = OPTS[id].filter(o => (!o.minPlayers || n >= o.minPlayers) && (!o.show || o.show(st))).map(o => optHTML(o, st[o.k])).join("");
+  const opts = [CAM_OPT, ...OPTS[id]].filter(o => (!o.minPlayers || n >= o.minPlayers) && (!o.show || o.show(st)) && !(st.cam === "on" && o.k === "input")).map(o => optHTML(o, o.k === "cam" ? st.cam || "off" : st[o.k])).join("");
   const note = id === "x01" && st.inRule === "double" ? `<div class="note">Bei Double In wird jeder Dart einzeln eingegeben, damit der Einstieg erkannt wird.</div>` : "";
   const startBlock = n > 1 ? `${optHTML(START_OPT, st.startMode || "order")}
     </div>${(st.startMode || "order") === "order" ? orderList(UI.sel) : ""}<div>` : "";
@@ -1553,7 +1667,10 @@ function viewStats(){
   const pids = UI.cmp, all = liveHistory();
   const chips = ps.map(p => { const i = pids.indexOf(p.id); return `<button class="chip ${i >= 0 ? "on c" + (i + 1) : ""}" data-act="cmpP" data-v="${p.id}" aria-pressed="${i >= 0}"><span class="badge">${i >= 0 ? i + 1 : "+"}</span>${esc(p.name)}</button>`; }).join("");
   let body, list;
-  if (UI.statsCat === "multi") {
+  if (UI.statsCat === "cam") {
+    list = all.filter(h => pids.some(id => h.res[id]?.cam));
+    body = list.length ? camSection(pids, list) : `<div class="empty">Noch keine Spiele mit Kameraerfassung. Schalte vor dem Spiel „Kamera (Autodarts)“ an. Die Werte stammen dann aus den Trefferpositionen, die Autodarts erkennt.</div>`;
+  } else if (UI.statsCat === "multi") {
     list = all.filter(isMulti);
     const inv = list.filter(h => pids.some(id => h.pids.includes(id)));
     body = inv.length ? `${wgSection(list)}${x01Section(pids, list, true)}${cricketSection(pids, list, true)}${duelsSection(pids, list)}`
@@ -1574,9 +1691,9 @@ function viewStats(){
   }).join("");
   return `<div><h1 class="h1">Statistik</h1><p class="lead">Bis zu drei Spieler auswählen und vergleichen. Der beste Wert pro Zeile ist grün.</p></div>
     <div class="chips">${chips}</div>
-    <div class="seg">${[["multi","Multiplayer & Duelle"],["train","Training"]].map(([k, l]) => `<button class="${UI.statsCat === k ? "on" : ""}" data-act="statsCat" data-v="${k}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["multi","Multiplayer & Duelle"],["train","Training"],["cam","Kamera"]].map(([k, l]) => `<button class="${UI.statsCat === k ? "on" : ""}" data-act="statsCat" data-v="${k}">${l}</button>`).join("")}</div>
     ${body}
-    <section><h2 class="h2">Letzte Spiele</h2>${recent ? `<div class="list">${recent}</div>` : `<div class="empty">Keine Spiele in dieser Ansicht.</div>`}</section>`;
+    <details class="fold" ${UI.recentOpen ? "open" : ""} data-fold="recent"><summary class="h2">Letzte Spiele <span class="muted small">${(list || []).filter(h => pids.some(id => h.pids.includes(id))).slice(0, 15).length}</span></summary>${recent ? `<div class="list">${recent}</div>` : `<div class="empty">Keine Spiele in dieser Ansicht.</div>`}</details>`;
 }
 function viewSettings(){
   const th = prefs.theme || "system", vo = prefs.voice || "off";
@@ -1675,12 +1792,17 @@ function showActive(i){
   if (!strip || G.pids.length < 3 || !cards.length) return;
   const card = cards[i ?? G.cur]; if (card) strip.scrollLeft = card.offsetLeft;
 }
+/* camera games corrected by hand: single darts, plus a way back to the camera */
+function manualPad(E){
+  const pad = ["x01", "score", "c121"].includes(G.mode) ? dartPad(false) : G.mode === "cricket" ? dartPad(true) : E.pad(G);
+  return `<div class="padrow"><button class="btn btn-sm btn-green" data-act="camManual">Zurück zur Kamera</button></div>${pad}`;
+}
 function renderGame(){
   const E = ENGINES[G.mode];
   return `<div class="game">
     <div class="wrap ghead"><button class="btn btn-sm btn-quiet" data-act="askQuit">✕ Menü</button><div class="gt">${esc(E.title(G))}</div><button class="btn btn-sm" data-act="undo" ${G.undo.length ? "" : "disabled"}>↶ Zurück</button><button class="btn btn-sm gmenu" data-act="gameMenu" aria-label="Spieleinstellungen">⋯</button></div>
     <div class="board"><div class="wrap">${G.pids.length > 2 && E.peek ? peekRow(E) : ""}${E.board(G)}</div></div>
-    <div class="pad"><div class="wrap">${G.finished ? "" : padTop() + E.pad(G)}</div></div></div>`;
+    <div class="pad"><div class="wrap">${G.finished ? "" : padTop() + (camOn() && !UI.camManual ? camPad() : camOn() ? manualPad(E) : E.pad(G))}</div></div></div>`;
 }
 function render(){
   const app = $("#app");
@@ -1719,14 +1841,21 @@ function renderModal(){
       <button class="btn btn-quiet" data-act="closeModal">Abbrechen</button>`;
   } else if (m.type === "gmenu") {
     const E = ENGINES[G.mode], visitMode = ["x01", "score", "c121"].includes(G.mode);
-    const rows = [];
-    if (E.switchable && E.switchable(G)) rows.push(optHTML({k: "input", label: "Eingabe", type: "seg", vals: [["visit", "Summe"], ["darts", "Einzeldarts"]]}, G.settings.input, "setInput"));
+    const rows = [optHTML({k: "cam", label: "Kamera", type: "seg", vals: [["off", "Aus"], ["on", "An"]]}, G.settings.cam === "on" ? "on" : "off", "setCam")];
+    if (E.switchable && E.switchable(G) && G.settings.cam !== "on") rows.push(optHTML({k: "input", label: "Eingabe", type: "seg", vals: [["visit", "Summe"], ["darts", "Einzeldarts"]]}, G.settings.input, "setInput"));
     if (visitMode) rows.push(optHTML({k: "dyn", label: "Dynamische Shortcuts", type: "seg", vals: [["on", "An"], ["off", "Aus"]]}, prefs.dynQuick === "on" ? "on" : "off", "setDyn"));
     if (G.mode === "x01" || G.mode === "c121") rows.push(optHTML({k: "ins", label: "Instant-Score", type: "seg", vals: [["on", "An"], ["off", "Aus"]]}, prefs.instant === "off" ? "off" : "on", "setInstant"));
     h = `<h2>Spieleinstellungen</h2>${rows.length ? `<div class="opts">${rows.join("")}</div>` : `<p class="muted" style="margin:0">Für dieses Spiel gibt es keine Einstellungen.</p>`}
       ${G.visit.length ? `<p class="note" style="margin:0">Die Eingabeart lässt sich erst nach dieser Aufnahme wechseln.</p>` : ""}
       <p class="muted small" style="margin:0">Dynamische Shortcuts zeigen links und rechts die Punktzahlen, die der Spieler am häufigsten wirft. Instant-Score zeigt beim Tippen schon den neuen Rest und einen Checkout-Weg.</p>
-      <div class="stack"><button class="btn" data-act="showRules">Regeln anzeigen</button><button class="btn btn-green btn-lg" data-act="closeModal">Weiterspielen</button></div>`;
+      <p class="muted small" style="margin:0">${BRIDGE ? "Kamera: " + esc(camText().t) : "Kamera: Für echte Erkennung die App über die Darts-Brücke auf dem Mac öffnen. Bis dahin gibt es den Simulator."}</p>
+      <div class="stack">${G.settings.cam === "on" ? `<button class="btn" data-act="simOpen">Simulator öffnen</button>` : ""}<button class="btn" data-act="showRules">Regeln anzeigen</button><button class="btn btn-green btn-lg" data-act="closeModal">Weiterspielen</button></div>`;
+  } else if (m.type === "sim") {
+    const labels = G.camLabels || [];
+    h = `<h2>Simulator</h2><p class="muted small" style="margin:0">Tippe auf die Scheibe, als würde die Kamera einen Dart erkennen. ${esc(G.names[G.cur])} ist dran.</p>
+      <div class="simwrap" data-act="simHit">${boardSVG([], {cls: "sim", label: "Simulator-Scheibe"})}</div>
+      <div class="camdarts">${[0, 1, 2].map(i => `<span class="${labels[i] != null ? "f" : ""}">${labels[i] != null ? esc(labels[i]) : "&nbsp;"}</span>`).join("")}</div>
+      <div class="padrow"><button class="btn" data-act="simMiss">Daneben</button><button class="btn" data-act="simBounce">Abpraller</button><button class="btn btn-green" data-act="closeModal">Fertig</button></div>`;
   } else if (m.type === "bullQ") {
     h = `<h2>Check-out ${m.v}!</h2><p class="muted" style="margin:0">War der letzte Dart das Bull?</p>
       <div class="bigkeys"><button data-act="bullQ" data-v="0">Nein<small>anderes Doppel</small></button><button class="hit" data-act="bullQ" data-v="1">Ja<small>übers Bull</small></button></div>`;
@@ -1855,7 +1984,7 @@ const dartFn = () => G.mode === "cricket" ? crDart : G.mode === "x01" ? x01Dart 
 const ACT = {
   go(el){ UI.view = el.dataset.v; UI.modal = null; window.scrollTo(0, 0); render(); },
   pickMode(el){ const id = el.dataset.v; UI.mode = id; UI.setup = {...DEFAULTS[id], ...((prefs.setup || {})[id] || {})}; UI.sel = UI.sel.filter(x => players().some(p => p.id === x)); UI.view = "setup"; window.scrollTo(0, 0); render(); },
-  setOpt(el){ const k = el.dataset.k, o = OPTS[UI.mode].find(x => x.k === k) || (k === "startMode" ? START_OPT : null); if (!o) return; let v = el.dataset.v;
+  setOpt(el){ const k = el.dataset.k, o = OPTS[UI.mode].find(x => x.k === k) || (k === "startMode" ? START_OPT : k === "cam" ? CAM_OPT : null); if (!o) return; let v = el.dataset.v;
     if (o.type === "step") v = Math.min(o.max, Math.max(o.min, UI.setup[o.k] + +el.dataset.step)); else if (!isNaN(+v)) v = +v;
     UI.setup[o.k] = v; savePrefs(); render(); },
   setTf(el){ const k = el.dataset.k; let v = el.dataset.v;
@@ -1876,6 +2005,20 @@ const ACT = {
     G.pids = rot(G.pids); G.names = rot(G.names); G.p = rot(G.p); G.cur = 0; if (G.mode === "x01") G.legStarter = 0; persistGame(); render(); },
   setInput(el){ if (!G || G.visit.length) return; G.settings.input = el.dataset.v; UI.kp = ""; UI.mult = 1; persistGame(); render(); },
   peek(el){ showActive(+el.dataset.v); },
+  setCam(el){ G.settings.cam = el.dataset.v; UI.camManual = false; if (el.dataset.v === "on") camStart(); persistGame(); render(); },
+  camManual(){ UI.camManual = !UI.camManual; render(); },
+  camEnd(){ act(() => camFinishVisit()); },
+  simOpen(){ UI.modal = {type: "sim"}; render(); },
+  simHit(el, ev){
+    const svg = el.querySelector("svg"), r = svg.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) / r.width) * 2.3 - 1.15, y = -(((ev.clientY - r.top) / r.height) * 2.3 - 1.15);
+    const jx = x + (Math.random() - .5) * 0.01, jy = y + (Math.random() - .5) * 0.01, sg = segAt(jx, jy);
+    act(() => camDart({...sg, x: jx, y: jy}));
+    if (G.finished) UI.modal = null; else UI.modal = {type: "sim"};
+    render();
+  },
+  simMiss(){ act(() => camDart({n: 0, m: 1, x: null, y: null})); UI.modal = G.finished ? null : {type: "sim"}; render(); },
+  simBounce(){ act(() => camDart({n: 0, m: 1, x: null, y: null, bouncer: true})); UI.modal = G.finished ? null : {type: "sim"}; render(); },
   gameMenu(){ UI.modal = {type: "gmenu"}; render(); },
   setDyn(el){ prefs.dynQuick = el.dataset.v; lsSet(LS_PREFS, prefs); render(); },
   setInstant(el){ prefs.instant = el.dataset.v; lsSet(LS_PREFS, prefs); render(); },
@@ -1891,7 +2034,8 @@ const ACT = {
   dblAtt(el){ const md = UI.modal, k = +el.dataset.v; UI.modal = null; act(() => x01ApplyVisit(md.v, 3, k)); },
   krest(){ restSubmit(); },
   mult(el){ const v = +el.dataset.v; UI.mult = UI.mult === v ? 1 : v; render(); },
-  dart(el){ const n = +el.dataset.v, m = el.dataset.m ? +el.dataset.m : n === 0 ? 1 : UI.mult; UI.mult = 1; const fn = dartFn(); act(() => fn(n, m)); },
+  dart(el){ const n = +el.dataset.v, m = el.dataset.m ? +el.dataset.m : n === 0 ? 1 : UI.mult; UI.mult = 1; const fn = dartFn();
+    act(() => { fn(n, m); if (G.settings.cam === "on" && G.visit.length === 0) { G.camN = 0; G.camLabels = []; G.camBuf = []; } }); },
   endvisit(){ const k = 3 - G.visit.length, who = G.cur, fn = dartFn(); UI.mult = 1;
     act(() => { for (let i = 0; i < k && G.cur === who && !G.finished; i++) fn(0, 1); }); },
   atc(el){ act(() => atcDart(el.dataset.v === "1")); },
@@ -2016,6 +2160,7 @@ document.addEventListener("change", ev => {
   };
   r.readAsText(ev.target.files[0]);
 });
+document.addEventListener("toggle", ev => { if (ev.target.dataset?.fold === "recent") UI.recentOpen = ev.target.open; }, true);
 document.addEventListener("input", ev => { const b = ev.target.dataset?.bind; if (b) UI.tf[b] = ev.target.value; });
 document.addEventListener("keydown", ev => {
   if (UI.view !== "game" || !G || G.finished || UI.modal) return;
@@ -2028,6 +2173,171 @@ document.addEventListener("keydown", ev => {
   else if (ev.key === "r" || ev.key === "R") { restSubmit(); ev.preventDefault(); }
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && UI.view === "game" && G && !G.finished) keepAwake(true); });
+
+/* ================= Autodarts camera scoring =================
+   The bridge on the Mac reads the Board Manager of Autodarts Desktop (localhost:3180/api/state) and
+   hands it to the app at /ad/state. Both state shapes are understood: Board Manager 2.0 (segment / coords
+   objects) and 2.1 and later (flat segmentName / coordsX ...). Coordinates are on the board, 1 = outer
+   edge of the double ring (170 mm), y points up. */
+const BRIDGE = !!window.OELWG_BRIDGE;
+const SEG_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+const RING = {bull: 6.35 / 170, obull: 15.9 / 170, tIn: 99 / 170, tOut: 107 / 170, dIn: 162 / 170};
+const MM = 170;
+function segAt(x, y){
+  const r = Math.hypot(x, y);
+  if (r > 1) return {n: 0, m: 1};
+  if (r <= RING.bull) return {n: 25, m: 2};
+  if (r <= RING.obull) return {n: 25, m: 1};
+  let a = Math.atan2(x, y) * 180 / Math.PI; if (a < 0) a += 360;
+  return {n: SEG_ORDER[Math.round(a / 18) % 20], m: r >= RING.dIn ? 2 : (r >= RING.tIn && r <= RING.tOut) ? 3 : 1};
+}
+const AD = {ok: false, status: "", error: "", seen: 0, block: false, lastText: "", timer: null};
+const camOn = () => !!(G && !G.finished && G.settings.cam === "on");
+function normThrow(t){
+  const seg = t.segment || {};
+  let n = t.segmentNumber ?? seg.number ?? 0, m = t.multiplier ?? seg.multiplier ?? 1;
+  const x = t.coordsX ?? t.coords?.x, y = t.coordsY ?? t.coords?.y;
+  const name = String(t.segmentName ?? seg.name ?? "");
+  if (!(n >= 1 && n <= 20) && n !== 25) { n = 0; m = 1; }
+  if (/^miss/i.test(name) || /^m\d*$/i.test(name)) { n = 0; m = 1; }
+  if (n === 25 && m > 2) m = 2;
+  return {n, m, x: typeof x === "number" ? x : null, y: typeof y === "number" ? y : null, bouncer: !!t.bouncer};
+}
+const statusKey = st => String(st || "").toLowerCase().replace(/[\s_-]/g, "");
+function camText(){
+  if (!BRIDGE) return {t: "Keine Brücke: Simulator oder Eingabe von Hand", c: "warn"};
+  if (!AD.ok) return {t: "Autodarts nicht erreichbar. Läuft Autodarts Desktop?", c: "bad"};
+  const k = statusKey(AD.status);
+  if (AD.block) return {t: "Pfeile ziehen …", c: "warn"};
+  if (k.startsWith("takeout")) return {t: "Pfeile ziehen …", c: "warn"};
+  if (k === "throw") return {t: "Bereit, wirf!", c: "ok"};
+  if (k === "stopped" || k === "stopping") return {t: "Erkennung gestoppt: in Autodarts starten", c: "bad"};
+  if (k === "starting") return {t: "Erkennung startet …", c: "warn"};
+  return {t: AD.status || "Verbunden", c: "ok"};
+}
+async function camPoll(){
+  if (!BRIDGE) return;
+  let j;
+  try { const r = await fetch("/ad/state", {cache: "no-store"}); j = await r.json(); } catch (e) { j = {ok: false, error: "Brücke nicht erreichbar"}; }
+  AD.ok = !!(j.ok && j.state); AD.error = j.error || "";
+  const st = j.state || {}; AD.status = st.status || "";
+  const throws = AD.ok ? (st.throws || []).map(normThrow) : [];
+  if (throws.length < AD.seen || (AD.ok && throws.length === 0)) {
+    /* darts were pulled: a visit that is still open ends here */
+    if (AD.seen > 0 && camOn() && UI.view === "game" && (G.camN || 0) > 0 && !AD.block) act(() => camFinishVisit());
+    AD.block = false; AD.seen = throws.length;
+  }
+  const fresh = throws.slice(AD.seen); AD.seen = throws.length;
+  if (camOn() && UI.view === "game" && !UI.camManual) {
+    for (const d of fresh) { if (AD.block) break; act(() => camDart(d)); if (G && !G.finished && G.camN === 0 && AD.seen > 0) AD.block = true; }
+  }
+  const txt = camText().t;
+  if (txt !== AD.lastText) { AD.lastText = txt; if (camOn() && UI.view === "game" && !UI.modal) render(); }
+}
+function camStart(){ if (BRIDGE && !AD.timer) { AD.timer = setInterval(camPoll, 300); camPoll(); } }
+
+/* one detected dart, in any game mode */
+function camDart(d){
+  if (!G || G.finished) return;
+  const who = G.cur, round = G.round, p = G.p[who], label = d.n ? dartLabel(d.n, d.m) : "–";
+  if (!d.synthetic) {
+    const c = p.cam ||= {d: 0, b: 0, t: 0, db: 0, sg: {}, pts: [], grp: []};
+    c.d++;
+    if (d.bouncer) c.b++;
+    else {
+      if (d.m === 3) c.t++; if (d.m === 2 && d.n !== 25) c.db++;
+      c.sg[label] = (c.sg[label] || 0) + 1;
+      if (d.x != null) { c.pts.push([+d.x.toFixed(3), +d.y.toFixed(3)]); if (c.pts.length > 400) c.pts.shift(); (G.camBuf ||= []).push([d.x, d.y]); }
+    }
+  }
+  const n = d.bouncer ? 0 : d.n, m = d.bouncer ? 1 : d.m;
+  G.camN = (G.camN || 0) + 1; (G.camLabels ||= []).push(d.bouncer ? "Abpr." : label);
+  switch (G.mode) {
+    case "x01": x01Dart(n, m); break;
+    case "cricket": crDart(n, m); break;
+    case "score": case "c121": composeDart(n, m); break;
+    case "atc": { const T = atcTargets(G.settings), t = T[p.idx], v = G.settings.variant;
+      const hit = n === t && (t === 25 ? (v !== "double" || m === 2) : v === "double" ? m === 2 : v === "triple" ? m === 3 : true);
+      atcDart(hit); break; }
+    case "shanghai": shDart(n === G.round ? m : 0); break;
+    case "bobs27": { const t = BOB_T[p.idx]; G.camAcc = (G.camAcc || 0) + ((t === 25 ? n === 25 && m === 2 : n === t && m === 2) ? 1 : 0);
+      if (G.camN >= 3) { const h = G.camAcc; G.camAcc = 0; bobVisit(h); } break; }
+    case "halveit": { const t = HALVE_T[G.round - 1];
+      const pts = t === "D" ? (m === 2 ? n * m : 0) : t === "T" ? (m === 3 ? n * m : 0) : t === "B" ? (n === 25 ? 25 * m : 0) : (n === t ? n * m : 0);
+      G.camAcc = (G.camAcc || 0) + pts;
+      if (G.camN >= 3) { const v = G.camAcc; G.camAcc = 0; halveVisit(v); } break; }
+  }
+  const usesVisit = ["x01", "cricket", "score", "c121", "atc", "shanghai"].includes(G.mode);
+  const ended = G.finished || G.cur !== who || G.round !== round || (usesVisit ? G.visit.length === 0 : G.camN === 0 || G.camN >= 3);
+  if (ended) camVisitDone(who);
+}
+function camVisitDone(who){
+  const buf = G.camBuf || [];
+  if (buf.length === 3 && G.p[who]?.cam) {
+    const cx = (buf[0][0] + buf[1][0] + buf[2][0]) / 3, cy = (buf[0][1] + buf[1][1] + buf[2][1]) / 3;
+    const g = buf.reduce((s, [x, y]) => s + Math.hypot(x - cx, y - cy), 0) / 3 * MM;
+    G.p[who].cam.grp.push(+g.toFixed(1));
+  }
+  G.camBuf = []; G.camN = 0; G.camLabels = []; G.camAcc = 0;
+}
+/* "end visit" in camera mode: the darts not thrown count as misses */
+function camFinishVisit(){
+  const who = G.cur;
+  for (let i = 0; i < 3 && G.cur === who && !G.finished && (G.camN || 0) > 0; i++) camDart({n: 0, m: 1, synthetic: true});
+  if (G.cur === who && (G.camN || 0) > 0) camVisitDone(who);
+}
+function camPad(){
+  const s = camText(), labels = G.camLabels || [];
+  return `<div class="campad">
+    <div class="camstat ${s.c}"><span class="dot"></span><span>${esc(s.t)}</span></div>
+    <div class="camdarts">${[0, 1, 2].map(i => `<span class="${labels[i] != null ? "f" : ""}">${labels[i] != null ? esc(labels[i]) : "&nbsp;"}</span>`).join("")}</div>
+    <div class="padrow"><button class="btn" data-act="camManual">Von Hand</button><button class="btn" data-act="camEnd" ${labels.length ? "" : "disabled"}>Aufnahme beenden</button>${BRIDGE ? "" : `<button class="btn btn-green" data-act="simOpen">Simulator</button>`}</div>
+  </div>`;
+}
+/* a dartboard drawn from the ring sizes; dots: [{pts, c}] */
+function boardSVG(dots = [], opt = {}){
+  const P = (r, a) => [r * Math.sin(a * Math.PI / 180), -r * Math.cos(a * Math.PI / 180)];
+  const wedge = (r1, r2, a1, a2, fill) => { const [x1, y1] = P(r2, a1), [x2, y2] = P(r2, a2), [x3, y3] = P(r1, a2), [x4, y4] = P(r1, a1);
+    return `<path d="M${x1.toFixed(4)} ${y1.toFixed(4)}A${r2} ${r2} 0 0 1 ${x2.toFixed(4)} ${y2.toFixed(4)}L${x3.toFixed(4)} ${y3.toFixed(4)}A${r1} ${r1} 0 0 0 ${x4.toFixed(4)} ${y4.toFixed(4)}Z" fill="${fill}"/>`; };
+  let g = `<circle r="1.13" fill="var(--fg)"/>`;
+  SEG_ORDER.forEach((num, i) => {
+    const a1 = i * 18 - 9, a2 = a1 + 18, even = i % 2 === 0;
+    const single = even ? "var(--fg)" : "var(--surface)", ring = even ? "var(--red)" : "var(--green)";
+    g += wedge(RING.obull, RING.tIn, a1, a2, single) + wedge(RING.tIn, RING.tOut, a1, a2, ring) + wedge(RING.tOut, RING.dIn, a1, a2, single) + wedge(RING.dIn, 1, a1, a2, ring);
+    const [tx, ty] = P(1.065, i * 18);
+    g += `<text x="${tx.toFixed(3)}" y="${(ty + 0.03).toFixed(3)}" font-size="0.085" text-anchor="middle" fill="var(--bg)" style="font-family:var(--display);font-weight:700">${num}</text>`;
+  });
+  g += `<circle r="${RING.obull}" fill="var(--green)"/><circle r="${RING.bull}" fill="var(--red)"/>`;
+  for (const set of dots) for (const [x, y] of set.pts) g += `<circle cx="${x}" cy="${-y}" r="${opt.dot || 0.022}" class="c${set.c}" fill="var(--pc)" stroke="var(--bg)" stroke-width="0.006" opacity="${opt.op || 0.85}"/>`;
+  return `<svg class="dboard ${opt.cls || ""}" viewBox="-1.15 -1.15 2.3 2.3" role="img" aria-label="${esc(opt.label || "Dartscheibe")}">${g}</svg>`;
+}
+
+/* ---------- bridge storage: the Mac keeps the data for every device that uses the bridge ---------- */
+async function bridgePull(){
+  try {
+    const v = await (await fetch("/ad/data", {cache: "no-store"})).json();
+    const before = JSON.stringify(S);
+    S.players = mergeList(S.players, v.players || [])[0];
+    S.tournaments = mergeList(S.tournaments, v.tournaments || [])[0];
+    S.history = mergeList(S.history, v.history || [])[0];
+    S.wg = newerWg(S.wg, v.wg);
+    lsSet(LS_DATA, S);
+    if (JSON.stringify(S) !== before && UI.view !== "game") render();
+    setSync("bridge");
+    return v;
+  } catch (e) { setSync("offline"); return null; }
+}
+async function bridgePush(){
+  if (Sync.busy) { schedulePush(); return; }
+  Sync.busy = true; setSync("saving");
+  try {
+    await bridgePull();
+    const r = await fetch("/ad/data", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(S)});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    Sync.dirty.clear(); setSync("bridge");
+  } catch (e) { Sync.lastError = e.message || String(e); setSync("offline"); }
+  Sync.busy = false;
+}
 
 /* ================= Fun effects ================= */
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
