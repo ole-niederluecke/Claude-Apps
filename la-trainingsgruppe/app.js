@@ -1,7 +1,7 @@
 "use strict";
-const VERSION = "04.12.2026 · 1";
+const VERSION = "04.12.2026 · 2";
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 12;
+const REQUIRED_SQL = 13;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -70,8 +70,8 @@ function toast(msg, kind) {
   t.textContent = msg; t.className = "toast show" + (kind ? " " + kind : "");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "toast", kind === "error" ? 4500 : 2600);
 }
-function download(name, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+function download(name, data, type) {
+  const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type: type || "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -80,16 +80,21 @@ function download(name, data) {
 const stamp = () => new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
 
 /* ───────────── Darstellung (pro Gerät) ───────────── */
-const prefs = Object.assign({ theme: "system", textSize: "normal" }, LS.get("la_prefs", {}));
+const prefs = Object.assign({ theme: "system", textSize: "normal", layout: "auto" }, LS.get("la_prefs", {}));
+// Laptop-Ansicht: automatisch ab einem breiten Fenster, oder fest an/aus (pro Gerät)
+const wideMq = matchMedia("(min-width: 1000px)");
+const isWide = () => prefs.layout === "wide" || (prefs.layout === "auto" && wideMq.matches);
 const darkMq = matchMedia("(prefers-color-scheme: dark)");
 function applyPrefs() {
   const r = document.documentElement;
   if (prefs.theme === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", prefs.theme);
   r.dataset.text = prefs.textSize;
+  r.classList.toggle("wide", isWide());
   const dark = prefs.theme === "dark" || (prefs.theme === "system" && darkMq.matches);
   document.querySelector('meta[name="theme-color"]').content = dark ? "#0A0A0A" : "#F4F4F3";
 }
 darkMq.addEventListener?.("change", applyPrefs);
+wideMq.addEventListener?.("change", () => { const was = document.documentElement.classList.contains("wide"); applyPrefs(); if (was !== isWide() && S.be) render(); });
 function setPref(k, v) { prefs[k] = v; LS.set("la_prefs", prefs); applyPrefs(); render(); }
 
 /* ───────────── Backend: Supabase ───────────── */
@@ -198,6 +203,9 @@ function makeSupabaseBackend(url, key) {
     async feedbackBoard() { return ok(await sb.rpc("feedback_board")) || []; },
     // vor Stand 10 gab es die Funktion noch nicht → 0
     async sqlVersion() { const r = await sb.rpc("sql_version"); return r.error ? 0 : Number(r.data) || 0; },
+    async pushRegister(endpoint, p256dh, auth, device) { ok(await sb.rpc("push_register", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_device: device })); },
+    async pushUnregister(endpoint) { ok(await T("push_subscriptions").delete().eq("endpoint", endpoint)); },
+    async pushTest() { ok(await sb.rpc("push_test")); },
     async voteFeedback(id, on) {
       if (on) ok(await T("feedback_votes").upsert({ feedback_id: id, user_id: S.me.id }, { onConflict: "feedback_id,user_id", ignoreDuplicates: true }));
       else ok(await T("feedback_votes").delete().eq("feedback_id", id).eq("user_id", S.me.id));
@@ -419,6 +427,9 @@ function makeDemoBackend() {
   return {
     kind: "demo", host: "Demo auf diesem Gerät",
     async sqlVersion() { return REQUIRED_SQL; },
+    async pushRegister() { deny("Benachrichtigungen gibt es nur mit einem echten Konto."); },
+    async pushUnregister() {},
+    async pushTest() { deny("Benachrichtigungen gibt es nur mit einem echten Konto."); },
     users: () => db.profiles.slice().sort(byName),
     switchUser(id) { LS.set("la_demo_user", id); },
     reset() { db = demoPerformance(demoSeed()); save(); LS.set("la_demo_user", "u-admin"); },
@@ -444,6 +455,7 @@ function makeDemoBackend() {
         deny("Freischaltung und Trainingsgruppe dürfen nur Trainer und Admins ändern");
       if (!["admin", "trainer"].includes(my) && (n.trains ?? null) !== (old.trains ?? null)) deny("„Trainiert mit“ dürfen nur Trainer und Admins ändern");
       if (old.id !== me() && !!n.diary !== !!old.diary) deny("Das Trainingstagebuch stellt jede Person selbst ein");
+      if (old.id !== me() && JSON.stringify(n.notify || null) !== JSON.stringify(old.notify || null)) deny("Benachrichtigungen stellt jede Person selbst ein");
       if (old.role === "admin" && old.approved && (n.role !== "admin" || !n.approved) && !otherAdmins(old.id)) deny("Es muss mindestens einen Admin geben");
       Object.assign(old, patch); save(); return clone(old);
     },
@@ -700,6 +712,7 @@ async function loadAll() {
   S.emails = {};
   if (isStaff()) (await S.be.emails()).forEach(r => S.emails[r.id] = r.email);
   S.sqlVersion = isAdmin() ? await S.be.sqlVersion().catch(() => 0) : null;
+  S.pushOn = !!(await pushState()).sub;
   await Promise.all([loadSessions(), reloadPerf()]);
   S.stats = { loaded: false };
   const plan = planForWeek(mondayOf(todayIso()));
@@ -968,7 +981,7 @@ function viewPlan() {
   const foldable = sh.data.days.filter(d => d.items.length).map(d => dayKey(mon, d.day));
   const allOpen = foldable.length && foldable.every(k => k in S.dayOpen ? S.dayOpen[k] : addDays(mon, Number(k.split(":")[1])) === todayIso());
   if (foldable.length > 1) html += `<div class="foldrow"><button class="linkbtn small" data-act="daysAll" data-v="${allOpen ? 0 : 1}">${allOpen ? "Alle Tage zuklappen" : "Alle Tage aufklappen"}</button></div>`;
-  html += renderDays(sh.data.days, mon, true);
+  html += `<div class="days">${renderDays(sh.data.days, mon, true)}</div>`;
   return html;
 }
 // Ort/Uhrzeit aus dem Plan und der Termin werden zu einem Chip ("LAA · 17:55")
@@ -1182,6 +1195,8 @@ function viewAdminHelp() {
   <h4>Supabase pausiert</h4><p>Kostenlose Supabase-Projekte werden nach 7 Tagen <b>ohne jeden Zugriff</b> angehalten, um Rechenleistung zu sparen. Die App zeigt dann nur noch einen Verbindungsfehler, die Daten bleiben aber erhalten. Wieder starten: im Supabase-Dashboard beim Projekt auf <b>Restore</b> klicken (dauert ein paar Minuten).</p>
     <p>Damit es gar nicht so weit kommt, ruft eine kleine GitHub-Aktion zweimal pro Woche die Datenbank kurz auf (Ordner <code>.github/workflows</code>). Kostenlos, liest keine Daten. Unter GitHub → <b>Actions</b> siehst du, ob sie läuft. GitHub schaltet solche geplanten Aktionen ab, wenn im Repository 60 Tage lang nichts passiert. Dann dort auf „Enable workflow“ klicken.</p>
   <h4>Datenschutz</h4><p>Im öffentlichen GitHub-Repository liegt nur der Programmcode. Alle Daten liegen in Supabase und sind nur mit freigeschaltetem Konto erreichbar. Der <b>secret- bzw. service_role-Key</b> umgeht alle Regeln und gehört nie ins Repo, in die App oder in einen Chat. Verletzungen sehen nur Trainer, Admins und die Person selbst.</p>
+  <h4>Benachrichtigungen</h4><p>Jede Person schaltet sie unter Mehr → Einstellungen → Benachrichtigungen auf dem eigenen Gerät ein und wählt, was sie bekommen will. Athleten: Anmeldung offen, Erinnerung am Vorabend um 19 Uhr (nur wer noch nicht geantwortet hat) und Wettkampf-Anfragen. Trainer und Admins: Antworten auf Wettkampf-Meldungen und neue Registrierungen. Auf dem iPhone gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt.</p>
+  <h4>Am Laptop</h4><p>Bei einem breiten Fenster wechselt die App in die Laptop-Ansicht (umstellbar unter Einstellungen → Ansicht). Leistung → Übersicht ist dann eine Tabelle: Spaltenkopf anklicken zum Sortieren, „Als CSV“ öffnet sie in Excel. Unter Tests und Zeiten → Eintragen trägst du die Werte der ganzen Gruppe in einer Tabelle ein; mit Tab springst du ins nächste Feld.</p>
   <h4>Demo</h4><p>Die Demo mit Beispielpersonen können nur noch Admins starten: oben rechts auf das Konto tippen → „Demo ansehen“. Für alle anderen ist sie ausgeblendet.</p>
   <h4>Feedback zur App</h4><p>Nur Admins sehen unter Mehr → Feedback alle Rückmeldungen mit Namen. „Antworten“ zeigt die Antwort allen auf der Pinnwand, „Erledigt“ schiebt sie nach unten.</p>
   <h4>Updates</h4><p>Die Datenbank-Datei heißt <code>supabase/alles_in_einem_vNN.sql</code>, die Nummer ist der Stand. Es gibt immer nur die aktuelle. Kommt eine neue Nummer, diese Datei <b>vor</b> dem Mergen komplett im Supabase SQL Editor ausführen. Sie darf beliebig oft laufen, vorhandene Daten bleiben erhalten. Welcher Stand in Supabase läuft, steht unter Einstellungen → Version. Fehlt ein Update, zeigt die App dem Admin oben in den Einstellungen einen Hinweis.</p>
@@ -1290,8 +1305,10 @@ function viewSettings() {
   const seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-act="pref" data-k="${k}" data-v="${v}" aria-pressed="${prefs[k] === v}">${l}</button>`).join("")}</div>`;
   let html = sqlUpdateCard() + `<h2>Darstellung</h2><div class="card">
       <label class="f"><span>Design</span>${seg("theme", [["system", "Automatisch"], ["light", "Hell"], ["dark", "Dunkel"]])}</label>
-      <label class="f" style="margin:0"><span>Schriftgröße</span>${seg("textSize", [["normal", "Normal"], ["large", "Groß"]])}</label>
-      <div class="hint">Gilt nur auf diesem Gerät.</div></div>
+      <label class="f"><span>Schriftgröße</span>${seg("textSize", [["normal", "Normal"], ["large", "Groß"]])}</label>
+      <label class="f" style="margin:0"><span>Ansicht</span>${seg("layout", [["auto", "Automatisch"], ["phone", "Handy"], ["wide", "Laptop"]])}</label>
+      <div class="hint">Gilt nur auf diesem Gerät. „Automatisch“ wechselt bei einem breiten Fenster (z. B. am Laptop) in die Laptop-Ansicht mit Menü links und breiten Tabellen.</div></div>
+    ${notifyCard()}
     <h2>Mein Konto</h2><div class="card">
       <form data-form="myname"><label class="f"><span>Name</span><input type="text" name="name" required maxlength="60" value="${esc(S.me.display_name)}"></label>
       ${S.me.role !== "athlete" ? `<label class="opt"><input type="checkbox" name="trains" ${trainsP(S.me) ? "checked" : ""}><span><b>Ich trainiere selbst mit</b><span class="small muted">Dann sagst du wie die Athleten zu/ab und erscheinst bei Tests und Statistik.</span></span></label>` : ""}
@@ -1361,6 +1378,67 @@ function viewSettings() {
     <div class="setrow"><span class="grow">Konto löschen<div class="small muted">Entfernt dein Konto und alle deine Daten</div></span><button class="btn sm danger" data-act="deleteMe">Löschen</button></div></div>`;
   return html;
 }
+/* ───── Benachrichtigungen ───── */
+const PUSH_KEY = (window.LA_CONFIG || {}).pushKey || "";
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const NOTIFY_KINDS = () => [
+  ...(trainsP(S.me) ? [["open", "Anmeldung ist offen", "Sobald du für die nächste Woche zu- oder absagen kannst."],
+    ["remind", "Erinnerung am Vorabend", "Um 19 Uhr, wenn du für das Training am nächsten Tag noch nicht geantwortet hast."]] : []),
+  ["comp", isStaff() ? "Wettkämpfe" : "Wettkampf-Anfragen", isStaff() ? "Wenn jemand auf deine Wettkampf-Meldung zu- oder absagt" + (trainsP(S.me) ? ", und wenn du selbst gemeldet wirst." : ".") : "Wenn dich ein Trainer für einen Wettkampf melden möchte."],
+  ...(isStaff() ? [["signup", "Neue Registrierungen", "Wenn sich jemand registriert und auf Freischaltung wartet."]] : [])
+];
+async function pushState() {
+  if (!pushSupported() || S.be.kind !== "supabase" || !PUSH_KEY) return { sub: null };
+  try { const reg = await navigator.serviceWorker.getRegistration(); return { sub: reg ? await reg.pushManager.getSubscription() : null }; } catch { return { sub: null }; }
+}
+function notifyCard() {
+  const on = S.pushOn, perm = "Notification" in window ? Notification.permission : "default", pref = Object.assign({ open: true, remind: true, comp: true, signup: true }, S.me.notify || {});
+  let device;
+  if (S.be.kind !== "supabase") device = `<p class="small muted" style="margin:0">Benachrichtigungen gibt es nur mit einem echten Konto, nicht in der Demo.</p>`;
+  else if (!PUSH_KEY) device = `<p class="small muted" style="margin:0">Benachrichtigungen sind für diese App noch nicht eingerichtet.</p>`;
+  else if (isIOS() && !standalone()) device = `<p class="small" style="margin:0"><b>Auf dem iPhone</b> gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Danach die App über das neue Symbol öffnen und hier einschalten.</p>`;
+  else if (!pushSupported()) device = `<p class="small muted" style="margin:0">Dieser Browser kann keine Benachrichtigungen empfangen. Am besten Chrome, Edge, Firefox oder Safari nehmen.</p>`;
+  else if (perm === "denied") device = `<p class="small" style="margin:0"><b>Benachrichtigungen sind für diese Seite blockiert.</b> Erlaube sie in den Einstellungen des Browsers bzw. Handys (bei der App bzw. Webseite unter „Mitteilungen“) und lade die App neu.</p>`;
+  else device = `<div class="setrow" style="padding:0"><span class="grow"><b>${on ? "Auf diesem Gerät eingeschaltet" : "Auf diesem Gerät aus"}</b><span class="small muted" style="display:block">${on ? "Du bekommst die unten gewählten Nachrichten." : "Einschalten fragt einmal nach der Erlaubnis."}</span></span>
+      <button class="btn sm ${on ? "ghost" : ""}" data-act="${on ? "pushOff" : "pushOn"}">${on ? "Ausschalten" : "Einschalten"}</button></div>
+      ${on ? `<div class="btns"><button class="btn sm ghost" data-act="pushTest">Test-Nachricht schicken</button></div>` : ""}`;
+  return `<h2>Benachrichtigungen</h2><div class="card">${device}</div>
+    <div class="card flush"><div class="subhead">Was möchtest du bekommen?</div>${NOTIFY_KINDS().map(([k, l, d]) => `<label class="setrow notifyrow"><span class="grow"><b>${l}</b><span class="small muted" style="display:block">${d}</span></span>
+      <input type="checkbox" class="switch" data-change="notifyPref" data-k="${k}" ${pref[k] !== false ? "checked" : ""} aria-label="${esc(l)}"></label>`).join("")}</div>
+    <p class="small muted" style="margin:-4px 4px 12px">Gilt für alle Geräte, auf denen du Benachrichtigungen eingeschaltet hast.</p>`;
+}
+const b64uToBytes = s => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const bytesToB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const pushActions = {
+  async pushOn() {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { toast(perm === "denied" ? "Benachrichtigungen wurden blockiert. Du kannst sie in den Browser-Einstellungen wieder erlauben." : "Nicht eingeschaltet."); return render(); }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(PUSH_KEY) });
+      const ua = navigator.userAgent, device = (/iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Gerät") + (standalone() ? " · App" : " · Browser");
+      await S.be.pushRegister(sub.endpoint, bytesToB64u(sub.getKey("p256dh")), bytesToB64u(sub.getKey("auth")), device);
+      S.pushOn = true; render(); toast("Benachrichtigungen eingeschaltet");
+    } catch (e) { toast(deErr(e), "error"); }
+  },
+  async pushOff() {
+    try { const { sub } = await pushState(); if (sub) { await S.be.pushUnregister(sub.endpoint).catch(() => {}); await sub.unsubscribe(); } S.pushOn = false; render(); toast("Auf diesem Gerät ausgeschaltet"); }
+    catch (e) { toast(deErr(e), "error"); }
+  },
+  async pushTest(el) { await quiet(busy(el.parentElement, async () => { await S.be.pushTest(); toast("Test-Nachricht ist unterwegs – sie sollte in wenigen Sekunden ankommen."); })); }
+};
+const pushChanges = {
+  async notifyPref(el) {
+    const notify = Object.assign({ open: true, remind: true, comp: true, signup: true }, S.me.notify || {}, { [el.dataset.k]: el.checked });
+    try { S.me = await S.be.updateProfile(S.me.id, { notify }); const i = S.profiles.findIndex(p => p.id === S.me.id); if (i >= 0) S.profiles[i] = S.me; toast("Gespeichert"); }
+    catch (e) { el.checked = !el.checked; toast(deErr(e), "error"); }
+  }
+};
+// Gerät beim Abmelden abmelden, damit auf geteilten Geräten keine fremden Nachrichten ankommen
+async function pushForget() { try { const { sub } = await pushState(); if (sub) { await S.be.pushUnregister(sub.endpoint).catch(() => {}); await sub.unsubscribe(); } } catch {} }
 const sqlOutdated = () => isAdmin() && S.sqlVersion != null && S.sqlVersion < REQUIRED_SQL;
 const sqlUpdateCard = () => sqlOutdated() ? `<div class="card warncard"><b>Datenbank-Update nötig</b><p class="small" style="margin:6px 0 0">Diese App-Version braucht Datenbank-Stand ${REQUIRED_SQL}, in Supabase läuft Stand ${S.sqlVersion || "älter als 10"}. Führe <code>supabase/alles_in_einem_v${REQUIRED_SQL}.sql</code> komplett im Supabase SQL Editor aus und lade die App dann neu.</p></div>` : "";
 function templateRow(t, i) {
@@ -1600,6 +1678,7 @@ function viewOverview() {
   const lateAll = rows.reduce((n, r) => n + r.a.late, 0);
   const sorted = rows.sort((a, b) => S.statSort === "rate" ? (b.a.rate ?? -1) - (a.a.rate ?? -1) : S.statSort === "late" ? b.a.late - a.a.late || byName(a.p, b.p) : S.statSort === "norm" ? (b.n.total ? b.n.met / b.n.total : -1) - (a.n.total ? a.n.met / a.n.total : -1) : byName(a.p, b.p));
   const seg = Object.entries(STAT_RANGES).map(([k, [l]]) => `<button data-act="statRange" data-v="${k}" aria-pressed="${S.statRange === k}">${l}</button>`).join("");
+  if (isWide()) return overviewTable(rows, { avg, metAll, lateAll, seg });
   return `<div class="seg" style="margin-bottom:12px">${seg}</div>
     <div class="stats four" style="margin-bottom:12px">
       <div class="stat"><b>${rateDot(avg)}${avg == null ? "–" : avg + " %"}</b><span>Ø Beteiligung</span></div>
@@ -1616,14 +1695,110 @@ function viewOverview() {
     ${RATE_LEGEND}
     <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
+// Laptop: alle Athleten in einer Tabelle, Sortieren per Klick auf die Spalte, Export als CSV
+const OV_COLS = [
+  ["name", "Name", r => r.p.display_name, "text"], ["group", "Gruppe", r => groupName(r.p.plan_group_id) || "", "text"],
+  ["rate", "Beteiligung", r => r.a.rate ?? -1], ["att", "Da", r => r.a.attended], ["late", "Zu spät", r => r.a.late], ["noshow", "Fehlt", r => r.a.noShow],
+  ["no", "Abgesagt", r => r.a.no], ["open", "Keine Antwort", r => r.a.open], ["flip", "Umentsch.", r => r.a.flipped],
+  ["norm", "Normen", r => r.n.total + r.n.missing ? r.n.met / (r.n.total + r.n.missing) : -1], ["runs", "Zeiten", r => r.runs]
+];
+function overviewRows(rows) {
+  const from = addDays(todayIso(), -STAT_RANGES[S.statRange][1]);
+  rows.forEach(r => { r.runs = S.runLogs.filter(l => l.user_id === r.p.id && l.log_date >= from).length; });
+  const col = OV_COLS.find(c => c[0] === S.statSort) || OV_COLS[0], dir = S.statDir === "asc" ? 1 : S.statDir === "desc" ? -1 : col[3] === "text" ? 1 : -1;
+  return rows.sort((a, b) => { const x = col[2](a), y = col[2](b); return (typeof x === "string" ? x.localeCompare(y, "de") : x - y) * dir || byName(a.p, b.p); });
+}
+function overviewTable(rows, t) {
+  const sorted = overviewRows(rows), cur = S.statSort || "name";
+  const th = ([k, l, , type]) => `<th class="${type === "text" ? "" : "num"}"><button class="thbtn" data-act="statSort" data-v="${k}" aria-pressed="${cur === k}">${l}${cur === k ? (S.statDir === "asc" || (!S.statDir && type === "text") ? " ▲" : " ▼") : ""}</button></th>`;
+  const num = (v, warn) => `<td class="num ${v && warn ? "warnc" : ""}">${v || '<span class="muted">0</span>'}</td>`;
+  return `<div class="widehead"><div class="seg">${t.seg}</div><button class="btn sm ghost" data-act="ovExport">Als CSV (Excel)</button></div>
+    <div class="stats four" style="margin-bottom:12px">
+      <div class="stat"><b>${rateDot(t.avg)}${t.avg == null ? "–" : t.avg + " %"}</b><span>Ø Beteiligung</span></div>
+      <div class="stat ${t.lateAll ? "warn" : ""}"><b>${t.lateAll}</b><span>Verspätungen</span></div>
+      <div class="stat"><b>${t.metAll}/${rows.length}</b><span>alle Normen erfüllt</span></div>
+      <div class="stat"><b>${rows.filter(r => r.inj).length}</b><span>verletzt</span></div></div>
+    <div class="card flush tablewrap"><table class="wtable"><thead><tr>${OV_COLS.map(th).join("")}</tr></thead><tbody>
+    ${sorted.map(r => { const { p, a, n, inj } = r; return `<tr data-act="athleteOpen" data-id="${esc(p.id)}" tabindex="0">
+      <td><b>${esc(p.display_name)}</b>${inj ? ' <span class="chip off">verletzt</span>' : ""}</td><td class="muted">${esc(groupName(p.plan_group_id) || "–")}</td>
+      <td class="num ratecell">${rateBar(a.rate)}<b>${a.rate == null ? "–" : a.rate + " %"}</b></td><td class="num">${a.counted ? `${a.attended}/${a.counted}` : "–"}</td>
+      ${num(a.late, 1)}${num(a.noShow, 1)}${num(a.no)}${num(a.open)}${num(a.flipped)}
+      <td class="num">${n.total || n.missing ? `${n.met}/${n.total + n.missing}` : '<span class="muted">–</span>'}</td><td class="num">${r.runs || '<span class="muted">0</span>'}</td></tr>`; }).join("") || `<tr><td colspan="${OV_COLS.length}" class="muted">Noch keine Athleten</td></tr>`}
+    </tbody></table></div>${RATE_LEGEND}
+    <p class="small muted" style="margin:8px 4px">Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. „Zeiten“ = Einträge mit Laufzeiten im Zeitraum.</p>`;
+}
+function ovCsv() {
+  const rows = overviewRows(trainees().map(p => ({ p, a: attendanceStats(p.id, S.stats.sessions, S.stats.att), n: normStatus(p.id), inj: currentInjury(p.id) })));
+  const q = v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Zu spät", "Nicht erschienen", "Abgesagt", "Keine Antwort", "Umentschieden", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Zeiten-Einträge", "Verletzt", "Absagegründe"];
+  const lines = rows.map(({ p, a, n, inj, runs }) => [p.display_name, groupName(p.plan_group_id) || "", a.rate ?? "", a.attended, a.counted, a.late, a.noShow, a.no, a.open, a.flipped, a.excused, n.met, n.total + n.missing, runs, inj ? "ja" : "",
+    Object.entries(a.reasons).map(([k, v]) => `${v}x ${REASONS[k] || k}`).join(", ")].map(q).join(";"));
+  return "\ufeff" + [head.join(";"), ...lines].join("\r\n");
+}
+
+// Laptop: Testwerte als Tabelle – Athleten als Zeilen, mehrere Tests als Spalten
+function viewEnterWide() {
+  const tests = S.tests.filter(t => t.active);
+  if (!tests.length) return `<div class="card muted">Noch keine Tests angelegt (unter „Normen“).</div>`;
+  const cats = ["sprint", "sprung", "kraft", "sonstiges"].filter(c => tests.some(t => t.category === c));
+  const cat = cats.includes(S.enterCat) ? S.enterCat : cats[0]; S.enterCat = cat;
+  const cols = tests.filter(t => t.category === cat), date = S.enterDate || todayIso(), athletes = trainees().sort(byName);
+  const inp = (name, v, t) => `<input type="text" inputmode="decimal" name="${name}" value="${v == null ? "" : esc(fmtNum(v, t.unit))}" placeholder="${esc(t.unit)}" autocomplete="off">`;
+  return `<div class="widehead"><div class="seg">${cats.map(c => `<button data-act="enterCat" data-v="${c}" aria-pressed="${c === cat}">${CAT_LABEL[c]}</button>`).join("")}</div>
+      <label class="inl">Datum <input type="date" value="${esc(date)}" data-change="enterDate"></label>
+      <button class="btn sm ghost" data-act="enterSingle">Nur ein Test</button></div>
+    <form data-form="bulkMatrix" data-date="${esc(date)}"><div class="card flush tablewrap"><table class="wtable entertable"><thead><tr><th>Name</th>
+      ${cols.map(t => `<th class="num" title="${esc(t.note || "")}">${esc(t.name)}${t.unit ? ` <span class="muted">(${esc(t.unit)})</span>` : ""}${t.sides ? '<br><span class="muted small">links · rechts</span>' : ""}</th>`).join("")}</tr></thead><tbody>
+      ${athletes.map(p => { const inj = injuredOn(p.id, date, "exclude_tests");
+        return `<tr class="${inj ? "dim" : ""}"><td><b>${esc(p.display_name)}</b><span class="small muted" style="display:block">${inj ? "verletzt · " : ""}${esc(groupName(p.plan_group_id) || "")}</span></td>
+        ${cols.map(t => { const ex = S.results.find(r => r.user_id === p.id && r.test_id === t.id && r.test_date === date), n = normFor(t, p.id);
+          return `<td class="num"><span class="cellin">${t.sides ? inp(`l_${p.id}_${t.id}`, ex && ex.value_left, t) + inp(`r_${p.id}_${t.id}`, ex && ex.value_right, t) : inp(`v_${p.id}_${t.id}`, ex && ex.value, t)}</span>${n ? `<span class="small muted cellnorm">Norm ${esc(fmtNum(n.value, t.unit))}${ex ? " " + (meets(t, ex.value, n) ? "✓" : "✗") : ""}</span>` : ""}</td>`; }).join("")}</tr>`; }).join("")}
+      </tbody></table></div>
+      <div class="btns"><button class="btn">Werte speichern</button></div></form>
+    <p class="small muted" style="margin:8px 4px">Mit Tab springst du ins nächste Feld. Vorhandene Werte des Tages stehen schon drin; geänderte werden überschrieben, leere Felder bleiben unberührt. Zeiten über 60 s als 1:52,30.</p>`;
+}
+
+// Laptop: Zeiten der Gruppe für ein Training eintragen (Athleten als Zeilen, Läufe als Spalten)
+function planDayFor(u, date) {
+  const plan = planForWeek(mondayOf(date)), sheets = plan && S.sheetCache[plan.id], p = person(u) || {};
+  if (!sheets || !sheets.length) return null;
+  const sh = sheets.find(x => (x.user_ids || []).includes(u)) || sheets.find(x => x.group_id && x.group_id === p.plan_group_id);
+  return sh ? (sh.data.days || []).find(x => x.day === dowOf(date)) || null : null;
+}
+function timesMatrix() {
+  const date = S.timesDate || todayIso(), plan = planForWeek(mondayOf(date));
+  if (plan && !S.sheetCache[plan.id]) { sheetsOf(plan).then(render).catch(() => {}); return `<div class="card muted">Lädt …</div>`; }
+  const people = trainees().sort(byName).filter(p => !injuredOn(p.id, date, "exclude_attendance") || myLogs(p.id, date).length);
+  const rows = people.map(p => {
+    const log = myLogs(p.id, date)[0] || null, spec = []; tempoItems(planDayFor(p.id, date)).forEach(it => spec.push(...runSpec(it)));
+    const runs = log ? allRuns(log.runs) : spec.map(d => ({ d, t: null }));
+    return { p, log, runs, spec };
+  });
+  const n = Math.min(40, Math.max(S.timesCols || 0, ...rows.map(r => r.runs.length), 1));
+  return `<div class="widehead"><label class="inl">Training am <input type="date" value="${esc(date)}" max="${todayIso()}" data-change="timesDateWide"></label>
+      <button class="btn sm ghost" data-act="timesCol">+ Spalte</button></div>
+    <form data-form="timesMatrix" data-date="${esc(date)}"><div class="card flush tablewrap"><table class="wtable entertable"><thead><tr><th>Name</th><th class="num">Strecke</th>
+      ${Array.from({ length: n }, (_, i) => `<th class="num">${i + 1}</th>`).join("")}<th class="num">Ø</th></tr></thead><tbody>
+      ${rows.map(({ p, log, runs, spec }) => { const done = runs.filter(r => r.t != null), uni = runs.length && runs.every(r => r.d === runs[0].d);
+        return `<tr><td><b>${esc(p.display_name)}</b><span class="small muted" style="display:block">${esc(groupName(p.plan_group_id) || "")}${log ? "" : spec.length ? " · aus dem Plan" : ""}</span></td>
+        <td class="num">${uni || !runs.length ? `<input type="text" inputmode="numeric" class="dist" name="d_${p.id}" value="${runs[0] ? esc(runs[0].d) : ""}" placeholder="m" aria-label="Strecke">` : '<span class="small muted">je Lauf</span>'}</td>
+        ${Array.from({ length: n }, (_, i) => { const r = runs[i]; return `<td class="num"><input type="text" inputmode="decimal" name="t_${p.id}_${i}" value="${r && r.t != null ? esc(fmtT(r.t)) : ""}" placeholder="${r && r.d && !uni ? r.d + " m" : ""}" autocomplete="off" aria-label="Lauf ${i + 1}"></td>`; }).join("")}
+        <td class="num"><b>${done.length && uni ? esc(fmtT2(avgOf(done.map(r => r.t)))) : "–"}</b></td></tr>`; }).join("")}
+      </tbody></table></div>
+      <div class="btns"><button class="btn">Zeiten speichern</button></div></form>
+    <p class="small muted" style="margin:8px 4px">Die Strecken kommen aus dem Plan der jeweiligen Gruppe. Leere Felder bleiben offen, wie beim Eintragen am Handy. Was die Athleten selbst eingetragen haben, steht schon drin und wird nur geändert, wo du etwas änderst.</p>`;
+}
+
 function viewEnter() {
+  if (isWide() && !S.enterSingle) return viewEnterWide();
   const tests = S.tests.filter(t => t.active);
   if (!tests.length) return `<div class="card muted">Noch keine Tests angelegt (unter „Normen“).</div>`;
   const t = testById(S.enterTest) || tests[0]; S.enterTest = t.id;
+  const back = isWide() ? `<div class="btns" style="margin:0 0 10px"><button class="btn sm ghost" data-act="enterMatrix">← Alle Tests als Tabelle</button></div>` : "";
   const date = S.enterDate || todayIso();
   const athletes = trainees().sort(byName);
   const inp = (name, v) => `<input type="text" inputmode="decimal" name="${name}" value="${v == null ? "" : esc(fmtNum(v, t.unit))}" placeholder="${esc(t.unit)}" autocomplete="off">`;
-  return `<div class="card">
+  return back + `<div class="card">
     <div class="two"><label class="f"><span>Test</span><select data-change="enterTest">${tests.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.name)}${x.unit ? " (" + esc(x.unit) + ")" : ""}</option>`).join("")}</select></label>
     <label class="f"><span>Datum</span><input type="date" value="${esc(date)}" data-change="enterDate"></label></div>
     <p class="small muted" style="margin:0">${esc(t.note || "")}${t.sides ? " · links und rechts jeweils der beste Versuch" : ""}${t.unit === "s" ? " · Zeiten über 60 s als 1:52,30 eingeben" : ""}</p></div>
@@ -1902,10 +2077,11 @@ function myTimesHtml(u) {
 }
 function viewTimes() {
   if (!isStaff()) return myTimesHtml(S.me.id);
-  const views = [["day", "Nach Training"], ["dist", "Nach Strecke"], ...(trainsP(S.me) ? [["mine", "Meine"]] : [])];
+  const views = [["day", "Nach Training"], ["dist", "Nach Strecke"], ...(isWide() ? [["enter", "Eintragen"]] : []), ...(trainsP(S.me) ? [["mine", "Meine"]] : [])];
   if (!views.some(([v]) => v === S.timesView)) S.timesView = "day";
   let html = `<div class="sortrow small muted">${views.map(([k, l]) => `<button class="linkbtn small" data-act="timesView" data-v="${k}" ${S.timesView === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>`;
   if (S.timesView === "mine") return html + myTimesHtml(S.me.id);
+  if (S.timesView === "enter") return html + timesMatrix();
   const team = new Set(trainees().map(p => p.id));
   if (S.timesView === "day") {
     const days = {};
@@ -2117,6 +2293,56 @@ const logChanges = {
   wName(el) { const h = el.closest("[data-w]").querySelector(".whint"); if (h) h.textContent = weightHint(el.value, el.dataset.date); }
 };
 const logForms = {
+  // Laptop: Testwerte-Tabelle speichern
+  async bulkMatrix(f) {
+    const date = f.dataset.date; let n = 0; const bad = [];
+    const changed = name => { const i = f.elements[name]; return i && i.value.trim() !== i.defaultValue.trim(); };
+    for (const p of trainees()) for (const t of S.tests.filter(x => x.active)) {
+      const keys = t.sides ? [`l_${p.id}_${t.id}`, `r_${p.id}_${t.id}`] : [`v_${p.id}_${t.id}`];
+      if (!keys.some(k => f.elements[k]) || !keys.some(changed)) continue;
+      const ex = S.results.find(r => r.user_id === p.id && r.test_id === t.id && r.test_date === date);
+      const row = { user_id: p.id, test_id: t.id, test_date: date };
+      if (t.sides) {
+        const l = f.elements[keys[0]].value.trim(), r = f.elements[keys[1]].value.trim(); if (!l && !r) continue;
+        row.value_left = parseVal(l); row.value_right = parseVal(r);
+        if ((l && row.value_left == null) || (r && row.value_right == null)) { bad.push(`${p.display_name} (${t.name})`); continue; }
+      } else {
+        const v = f.elements[keys[0]].value.trim(); if (!v) continue;
+        row.value = parseVal(v); if (row.value == null) { bad.push(`${p.display_name} (${t.name})`); continue; }
+      }
+      if (ex) row.id = ex.id;
+      await S.be.saveRow("test_results", row); n++;
+    }
+    await reloadPerf(); S.stats.loaded = false; render();
+    toast(bad.length ? `${n} gespeichert. Nicht lesbar: ${bad.join(", ")}` : n ? `${n} ${n === 1 ? "Wert" : "Werte"} gespeichert` : "Nichts geändert", bad.length ? "error" : undefined);
+  },
+  // Laptop: Zeiten-Tabelle speichern (ergänzt vorhandene Einträge der Athleten)
+  async timesMatrix(f) {
+    const date = f.dataset.date; let n = 0; const bad = [];
+    if (date > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    for (const p of trainees()) {
+      const ins = [...f.querySelectorAll(`input[name^="t_${p.id}_"]`)], dIn = f.elements[`d_${p.id}`];
+      if (!ins.length || !(ins.some(i => i.value.trim() !== i.defaultValue.trim()) || (dIn && dIn.value.trim() !== dIn.defaultValue.trim()))) continue;
+      const log = myLogs(p.id, date)[0] || null, spec = []; tempoItems(planDayFor(p.id, date)).forEach(it => spec.push(...runSpec(it)));
+      const base = log ? allRuns(log.runs) : spec.map(d => ({ d, t: null }));
+      const dist = dIn ? Math.round(Number(dIn.value.replace(",", ".").replace(/[^\d.]/g, ""))) : 0;
+      const runs = []; let err = false;
+      ins.forEach((inp, i) => {
+        const v = inp.value.trim(), d = dIn && dist ? dist : (base[i] && base[i].d) || dist;
+        if (!v) { if (base[i] && d) runs.push({ d, t: null }); return; }
+        const t = parseVal(v);
+        if (t == null || t <= 0 || t > 3600 || !(d >= 1 && d <= 50000)) { err = true; return; }
+        runs.push({ d, t: Math.round(t * 100) / 100 });
+      });
+      if (err) { bad.push(p.display_name); continue; }
+      if (!runs.some(r => r.t != null)) continue;
+      const row = { user_id: p.id, log_date: date, title: log ? log.title : (PlanFormat.formatRx((tempoItems(planDayFor(p.id, date))[0] || {}).details || [], (tempoItems(planDayFor(p.id, date))[0] || {}).text || "").title || "Tempoläufe"), runs, note: log ? log.note : "" };
+      if (log) row.id = log.id;
+      await S.be.saveRow("run_logs", row); n++;
+    }
+    await reloadLogs(); render();
+    toast(bad.length ? `${n} gespeichert. Bitte prüfen (Strecke in m, Zeit wie 14,2): ${bad.join(", ")}` : n ? `Zeiten für ${n} ${n === 1 ? "Person" : "Personen"} gespeichert` : "Nichts geändert", bad.length ? "error" : undefined);
+  },
   async times(f) {
     const runs = []; let bad = false;
     f.querySelectorAll("[data-run]").forEach(r => {
@@ -2324,7 +2550,21 @@ async function reloadBoard() { try { S.fbBoard = await S.be.feedbackBoard(); } c
 const perfActions = {
   perfView(el) { S.perfView = el.dataset.v; render(); },
   statRange(el) { S.statRange = el.dataset.v; S.stats.loaded = false; render(); },
-  statSort(el) { S.statSort = el.dataset.v; render(); },
+  statSort(el) {
+    const k = el.dataset.v;
+    if (isWide() && S.statSort === k) { const col = OV_COLS.find(c => c[0] === k), def = col && col[3] === "text" ? "asc" : "desc"; S.statDir = (S.statDir || def) === "asc" ? "desc" : "asc"; }
+    else { S.statSort = k; S.statDir = null; }
+    render();
+  },
+  ovExport() { download(`trainingsbeteiligung_${stamp()}.csv`, ovCsv(), "text/csv;charset=utf-8"); },
+  enterCat(el) { S.enterCat = el.dataset.v; render(); },
+  enterSingle() { S.enterSingle = true; render(); },
+  enterMatrix() { S.enterSingle = false; render(); },
+  timesCol() {
+    if (hasDirtyForm()) return toast("Bitte zuerst speichern, dann eine Spalte hinzufügen.");
+    const cur = Math.max(1, document.querySelectorAll("form[data-form=timesMatrix] thead th").length - 3);
+    S.timesCols = Math.min(40, cur + 1); render();
+  },
   testOpen(el) { testSheet(el.dataset.uid, el.dataset.tid); },
   athleteOpen(el) { athleteSheet(el.dataset.id); },
   async resultDelete(el) {
@@ -2394,7 +2634,8 @@ const perfChanges = {
   calEnd(el) { delete el.dataset.auto; },
   async betaToggle(el) { await quiet(busy(null, async () => { S.settings = await S.be.updateSettings({ beta: el.checked }); render(); toast(el.checked ? "Beta-Schild an" : "Beta-Schild aus"); })); },
   enterTest(el) { S.enterTest = el.value; render(); },
-  enterDate(el) { S.enterDate = el.value || todayIso(); render(); },
+  enterDate(el) { if (hasDirtyForm() && !confirm("Eingetragene, noch nicht gespeicherte Werte gehen verloren. Trotzdem das Datum wechseln?")) { el.value = el.defaultValue; return; } S.enterDate = el.value || todayIso(); render(); },
+  timesDateWide(el) { if (hasDirtyForm() && !confirm("Eingetragene, noch nicht gespeicherte Zeiten gehen verloren. Trotzdem das Datum wechseln?")) { el.value = el.defaultValue; return; } S.timesDate = el.value && el.value <= todayIso() ? el.value : todayIso(); S.timesCols = 0; render(); },
   compEntry(el) {
     const o = el.selectedOptions[0], f = el.form; if (!o || !o.value) return;
     f.name.value = o.dataset.name; f.date.value = o.dataset.date;
@@ -2855,6 +3096,7 @@ const actions = {
   async logout() {
     closeSheet();
     if (S.be.kind === "demo") return actions.demoExit();
+    await pushForget();
     await S.be.signOut(); S.user = null; S.me = null; S.authMode = "login"; S.authMsg = null; render();
   },
   async approve(el) {
@@ -2961,7 +3203,7 @@ const actions = {
   }
 };
 
-Object.assign(actions, perfActions, logActions, {
+Object.assign(actions, perfActions, logActions, pushActions, {
   goTeam() { S.tab = "settings"; S.moreView = "team"; LS.set("la_tab", S.tab); render(); scrollTo(0, 0); },
   account() {
     const demo = S.be.kind === "demo";
@@ -3038,7 +3280,7 @@ const changes = {
     await quiet(busy(null, () => restoreBackup(data)));
   }
 };
-Object.assign(changes, perfChanges, logChanges);
+Object.assign(changes, perfChanges, logChanges, pushChanges);
 const inputs = {
   fbSimilar(el) { S.fbDraft = el.value; const box = document.getElementById("fb-board"); if (box) box.innerHTML = fbBoardHtml(); },
   exSearch(el) {
@@ -3269,7 +3511,21 @@ document.addEventListener("submit", e => {
 });
 
 /* ───────────── Start ───────────── */
+// Aus einer Benachrichtigung: …/?tab=termine&view=season öffnet gleich den passenden Bereich
+function tabFromUrl() {
+  const q = new URLSearchParams(location.search), t = q.get("tab"), v = q.get("view");
+  if (!t || !["start", "plan", "termine", "leistung", "settings"].includes(t)) return;
+  S.tab = t; LS.set("la_tab", t);
+  if (t === "termine") S.termView = v === "season" ? "season" : "training";
+  if (t === "settings" && ["team", "settings"].includes(v)) S.moreView = v;
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+navigator.serviceWorker?.addEventListener("message", e => {
+  if (!e.data || e.data.type !== "open" || !e.data.url) return;
+  try { const u = new URL(e.data.url, location.href); history.replaceState(null, "", u.pathname + u.search); tabFromUrl(); closeSheet(); refresh(); } catch {}
+});
 async function boot() {
+  tabFromUrl();
   applyPrefs();
   closeSheet();
   S.be = null; S.user = null; S.me = null; S.loadError = null;

@@ -16,6 +16,8 @@ App für die Leichtathletik-Trainingsgruppe des Leichtathletik-Teams DSHS Köln.
 - Trainingstagebuch (Gefühl, Notiz, Gewichte): privat, einzeln ein- und ausschaltbar
 - Statistik für Trainer: Trainingsbeteiligung, Verspätungen und Normabgleich pro Athlet
 - Wettkampfergebnisse mit Bestleistungen und Saisonkalender mit Periodisierung
+- Push-Benachrichtigungen: Anmeldung offen, Erinnerung am Vorabend, Wettkampf-Anfragen, neue Registrierungen (einzeln abschaltbar)
+- Laptop-Ansicht mit Menü links, Übersicht als sortierbare Tabelle (CSV-Export), Testwerte und Zeiten als Eingabetabelle
 - Hell/Dunkel, Schriftgröße, Backup und Wiederherstellung
 
 ## Dateien
@@ -25,7 +27,7 @@ App für die Leichtathletik-Trainingsgruppe des Leichtathletik-Teams DSHS Köln.
 | `app.js` | App-Logik (Ansichten, Rechte in der Oberfläche, Supabase- und Demo-Anbindung) |
 | `xlsx-plan.js` | Liest Excel-Dateien und erkennt die Struktur des Wochenplans |
 | `config.js` | Verbindung zum Supabase-Projekt (URL und öffentlicher Schlüssel) |
-| `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v12.sql`) | Datenbank: Tabellen, Rechte-Regeln, Funktionen – einmal komplett ausführen, auch bei jedem Update |
+| `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v13.sql`) | Datenbank: Tabellen, Rechte-Regeln, Funktionen – einmal komplett ausführen, auch bei jedem Update |
 | `supabase/0X_….sql` | dasselbe nach Themen aufgeteilt (Quelle für `alles_in_einem_vNN.sql`) |
 | `vendor/` | Supabase-Bibliothek (lokal eingebunden) |
 | `sw.js` | Offline-Cache der App-Hülle |

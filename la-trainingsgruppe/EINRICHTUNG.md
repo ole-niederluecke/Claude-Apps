@@ -3,11 +3,11 @@
 Kurzanleitung für die einmalige Einrichtung. Das ausführliche Handbuch (Rollen, Abläufe, Datenschutz) steht in der App unter **Mehr → Einstellungen → Verwaltung → Handbuch** und ist für Trainer und Admins sichtbar.
 
 ## 1. Datenbank (Supabase)
-Im Supabase-Projekt links **SQL Editor → New query** öffnen, den kompletten Inhalt von `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v12.sql`) einfügen und auf **Run** klicken. Fertig.
+Im Supabase-Projekt links **SQL Editor → New query** öffnen, den kompletten Inhalt von `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v13.sql`) einfügen und auf **Run** klicken. Fertig.
 
 Das gilt auch für **jedes Update**: Kommt eine neue Version, einfach wieder die Datei `alles_in_einem_vNN.sql` mit der neuen Nummer komplett ausführen, und zwar **vor** dem Mergen. Die Datei darf beliebig oft laufen. Vorhandene Daten, eigene Tests und Normen bleiben erhalten.
 
-Die Einzeldateien `01_…sql` bis `10_…sql` enthalten dasselbe, nur aufgeteilt nach Themen. Man braucht sie nicht einzeln auszuführen.
+Die Einzeldateien `01_…sql` bis `11_…sql` enthalten dasselbe, nur aufgeteilt nach Themen. Man braucht sie nicht einzeln auszuführen.
 
 ## 2. Anmeldung einstellen
 Unter **Authentication**:
@@ -24,3 +24,18 @@ Admins sind für Athleten unsichtbar und zählen nicht in der Statistik. Wer als
 
 ## Demo
 Die Demo mit ausgedachten Daten können nur Admins starten: in der App oben rechts auf das Konto tippen → „Demo ansehen“. Alles, was man dort ändert, bleibt nur auf dem eigenen Gerät. Den früheren Demo-Link (`?demo`) gibt es nicht mehr.
+
+## Push-Benachrichtigungen
+Erinnerungen und Hinweise schickt die Edge Function `send-push` (Ordner `supabase/functions/send-push`). Die Datenbank stößt sie selbst an: sofort bei neuen Nachrichten und jede Minute über pg_cron (Erinnerung am Vorabend um 19 Uhr, automatisches Öffnen der Anmeldung).
+
+Einmalig nötig (ist für das aktuelle Projekt schon erledigt):
+
+1. Edge Function `send-push` bereitstellen, mit **„Verify JWT“ aus**. Sie prüft stattdessen ein eigenes Geheimnis.
+2. Ein Schlüsselpaar erzeugen, z. B. mit `npx web-push generate-vapid-keys`. Den **öffentlichen** Schlüssel in `config.js` bei `pushKey` eintragen.
+3. Im Supabase-Dashboard unter **Project Settings → Vault** (bzw. Integrations → Vault) diese Einträge anlegen:
+   - `push_function_url`: `https://<projekt>.supabase.co/functions/v1/send-push`
+   - `push_cron_secret`: eine lange Zufallszeichenkette
+   - `vapid_public_key` und `vapid_private_key`: das Schlüsselpaar aus Schritt 2
+   - `vapid_subject`: die Adresse der App oder `mailto:` mit einer Kontaktadresse
+
+Der private Schlüssel gehört nie ins Repository. Fehlt etwas davon, sammelt die Datenbank die Nachrichten nur und verschickt nichts; die App läuft normal weiter.
