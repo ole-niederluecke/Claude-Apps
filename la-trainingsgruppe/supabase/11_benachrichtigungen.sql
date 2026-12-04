@@ -179,6 +179,9 @@ declare st record;
 begin
   if new.approved then return null; end if;
   for st in select id from public.profiles where approved and role in ('admin', 'trainer') loop
+    -- Bremse gegen massenhaft angelegte Konten: höchstens eine solche Meldung pro Trainer alle 10 Minuten
+    continue when exists (select 1 from public.push_outbox o where o.user_id = st.id and o.kind = 'signup'
+                          and o.created_at > now() - interval '10 minutes');
     perform public.push_enqueue(st.id, 'signup', 'Neue Registrierung',
       coalesce(nullif(new.display_name, ''), 'Jemand') || ' wartet auf Freischaltung.', '?tab=settings&view=team', 'signup:' || new.id || ':' || st.id);
   end loop;
@@ -238,6 +241,12 @@ begin
   end if;
   -- Aufräumen und offene Nachrichten (z. B. nach einem Fehler) erneut anstoßen
   delete from public.push_outbox where created_at < now() - interval '30 days';
+  -- Das Protokoll des Zeitplaners wächst sonst jede Minute um eine Zeile: einmal pro Stunde alles älter als 2 Tage löschen
+  if extract(minute from local) = 17 then
+    begin execute 'delete from cron.job_run_details where end_time < now() - interval ''2 days''';
+    exception when others then null;
+    end;
+  end if;
   if exists (select 1 from public.push_outbox where sent_at is null and tries < 5 and created_at > now() - interval '1 day'
              and (claimed_at is null or claimed_at < now() - interval '2 minutes')) then
     perform public.push_kick();

@@ -1,7 +1,7 @@
 "use strict";
 const VERSION = "04.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 13;
+const REQUIRED_SQL = 14;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -710,10 +710,11 @@ async function loadAll() {
   S.profiles = profiles.sort(byName); S.groups = groups; S.settings = settings; S.plans = plans; S.exercises = exercises;
   S.sheetCache = {}; S.sheetChoice = {}; S.loadedAt = Date.now();
   S.emails = {};
-  if (isStaff()) (await S.be.emails()).forEach(r => S.emails[r.id] = r.email);
-  S.sqlVersion = isAdmin() ? await S.be.sqlVersion().catch(() => 0) : null;
-  S.pushOn = !!(await pushState()).sub;
-  await Promise.all([loadSessions(), reloadPerf()]);
+  // alles Weitere gleichzeitig laden statt nacheinander (schnellerer Start)
+  const [emails, sqlVersion, push] = await Promise.all([isStaff() ? S.be.emails() : [], isAdmin() ? S.be.sqlVersion().catch(() => 0) : null,
+    pushState(), loadSessions(), reloadPerf()]);
+  emails.forEach(r => S.emails[r.id] = r.email);
+  S.sqlVersion = sqlVersion; S.pushOn = !!push.sub;
   S.stats = { loaded: false };
   const plan = planForWeek(mondayOf(todayIso()));
   if (plan) await sheetsOf(plan);
