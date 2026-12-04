@@ -45,6 +45,10 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists trains boolean;
 -- Trainingstagebuch an/aus (stellt jede Person selbst ein); Details in Teil 10
 alter table public.profiles add column if not exists diary boolean not null default false;
+-- Welche Benachrichtigungen jemand bekommt (stellt jede Person selbst ein); Details in Teil 11
+alter table public.profiles add column if not exists notify jsonb not null
+  default '{"open": true, "remind": true, "comp": true, "signup": true}'
+  check (jsonb_typeof(notify) = 'object' and length(notify::text) <= 300);
 
 -- ───────────────────────── Hilfsfunktionen ─────────────────────────
 -- security definer: lesen die eigene Rolle, ohne an RLS hängen zu bleiben.
@@ -114,6 +118,9 @@ begin
   -- Das Tagebuch schaltet jede Person nur für sich selbst an oder aus
   if old.id <> me and new.diary is distinct from old.diary then
     raise exception 'Das Trainingstagebuch stellt jede Person selbst ein';
+  end if;
+  if old.id <> me and new.notify is distinct from old.notify then
+    raise exception 'Benachrichtigungen stellt jede Person selbst ein';
   end if;
   -- Trainingsgruppe wurde gelöscht → Zuordnung wird automatisch geleert (on delete set null)
   if new.plan_group_id is null and old.plan_group_id is not null

@@ -1,7 +1,7 @@
 "use strict";
-const VERSION = "29.11.2026 · 1";
+const VERSION = "04.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 12;
+const REQUIRED_SQL = 14;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -70,8 +70,8 @@ function toast(msg, kind) {
   t.textContent = msg; t.className = "toast show" + (kind ? " " + kind : "");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "toast", kind === "error" ? 4500 : 2600);
 }
-function download(name, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+function download(name, data, type) {
+  const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type: type || "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -80,16 +80,21 @@ function download(name, data) {
 const stamp = () => new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
 
 /* ───────────── Darstellung (pro Gerät) ───────────── */
-const prefs = Object.assign({ theme: "system", textSize: "normal" }, LS.get("la_prefs", {}));
+const prefs = Object.assign({ theme: "system", textSize: "normal", layout: "auto" }, LS.get("la_prefs", {}));
+// Laptop-Ansicht: automatisch ab einem breiten Fenster, oder fest an/aus (pro Gerät)
+const wideMq = matchMedia("(min-width: 1000px)");
+const isWide = () => prefs.layout === "wide" || (prefs.layout === "auto" && wideMq.matches);
 const darkMq = matchMedia("(prefers-color-scheme: dark)");
 function applyPrefs() {
   const r = document.documentElement;
   if (prefs.theme === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", prefs.theme);
   r.dataset.text = prefs.textSize;
+  r.classList.toggle("wide", isWide());
   const dark = prefs.theme === "dark" || (prefs.theme === "system" && darkMq.matches);
   document.querySelector('meta[name="theme-color"]').content = dark ? "#0A0A0A" : "#F4F4F3";
 }
 darkMq.addEventListener?.("change", applyPrefs);
+wideMq.addEventListener?.("change", () => { const was = document.documentElement.classList.contains("wide"); applyPrefs(); if (was !== isWide() && S.be) render(); });
 function setPref(k, v) { prefs[k] = v; LS.set("la_prefs", prefs); applyPrefs(); render(); }
 
 /* ───────────── Backend: Supabase ───────────── */
@@ -198,6 +203,9 @@ function makeSupabaseBackend(url, key) {
     async feedbackBoard() { return ok(await sb.rpc("feedback_board")) || []; },
     // vor Stand 10 gab es die Funktion noch nicht → 0
     async sqlVersion() { const r = await sb.rpc("sql_version"); return r.error ? 0 : Number(r.data) || 0; },
+    async pushRegister(endpoint, p256dh, auth, device) { ok(await sb.rpc("push_register", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_device: device })); },
+    async pushUnregister(endpoint) { ok(await T("push_subscriptions").delete().eq("endpoint", endpoint)); },
+    async pushTest() { ok(await sb.rpc("push_test")); },
     async voteFeedback(id, on) {
       if (on) ok(await T("feedback_votes").upsert({ feedback_id: id, user_id: S.me.id }, { onConflict: "feedback_id,user_id", ignoreDuplicates: true }));
       else ok(await T("feedback_votes").delete().eq("feedback_id", id).eq("user_id", S.me.id));
@@ -419,6 +427,9 @@ function makeDemoBackend() {
   return {
     kind: "demo", host: "Demo auf diesem Gerät",
     async sqlVersion() { return REQUIRED_SQL; },
+    async pushRegister() { deny("Benachrichtigungen gibt es nur mit einem echten Konto."); },
+    async pushUnregister() {},
+    async pushTest() { deny("Benachrichtigungen gibt es nur mit einem echten Konto."); },
     users: () => db.profiles.slice().sort(byName),
     switchUser(id) { LS.set("la_demo_user", id); },
     reset() { db = demoPerformance(demoSeed()); save(); LS.set("la_demo_user", "u-admin"); },
@@ -444,6 +455,7 @@ function makeDemoBackend() {
         deny("Freischaltung und Trainingsgruppe dürfen nur Trainer und Admins ändern");
       if (!["admin", "trainer"].includes(my) && (n.trains ?? null) !== (old.trains ?? null)) deny("„Trainiert mit“ dürfen nur Trainer und Admins ändern");
       if (old.id !== me() && !!n.diary !== !!old.diary) deny("Das Trainingstagebuch stellt jede Person selbst ein");
+      if (old.id !== me() && JSON.stringify(n.notify || null) !== JSON.stringify(old.notify || null)) deny("Benachrichtigungen stellt jede Person selbst ein");
       if (old.role === "admin" && old.approved && (n.role !== "admin" || !n.approved) && !otherAdmins(old.id)) deny("Es muss mindestens einen Admin geben");
       Object.assign(old, patch); save(); return clone(old);
     },
@@ -698,9 +710,11 @@ async function loadAll() {
   S.profiles = profiles.sort(byName); S.groups = groups; S.settings = settings; S.plans = plans; S.exercises = exercises;
   S.sheetCache = {}; S.sheetChoice = {}; S.loadedAt = Date.now();
   S.emails = {};
-  if (isStaff()) (await S.be.emails()).forEach(r => S.emails[r.id] = r.email);
-  S.sqlVersion = isAdmin() ? await S.be.sqlVersion().catch(() => 0) : null;
-  await Promise.all([loadSessions(), reloadPerf()]);
+  // alles Weitere gleichzeitig laden statt nacheinander (schnellerer Start)
+  const [emails, sqlVersion, push] = await Promise.all([isStaff() ? S.be.emails() : [], isAdmin() ? S.be.sqlVersion().catch(() => 0) : null,
+    pushState(), loadSessions(), reloadPerf()]);
+  emails.forEach(r => S.emails[r.id] = r.email);
+  S.sqlVersion = sqlVersion; S.pushOn = !!push.sub;
   S.stats = { loaded: false };
   const plan = planForWeek(mondayOf(todayIso()));
   if (plan) await sheetsOf(plan);
@@ -811,7 +825,7 @@ function render() {
   document.body.classList.remove("no-nav");
   const views = { start: viewStart, plan: viewPlan, termine: viewTermine, leistung: viewLeistung, settings: viewMore };
   if (!views[S.tab]) S.tab = "start";
-  app.innerHTML = demoBar() + viewTop() + `<main>${views[S.tab]()}</main>` + viewNav();
+  app.innerHTML = demoBar() + viewTop() + `<main>${updateBar()}${views[S.tab]()}</main>` + viewNav();
   render.lastTab = S.tab;
   if (sameTab) scrollTo(0, y);
   // Bei vielen Bereichen (seitlich wischbar) den gewählten ins Bild holen
@@ -968,7 +982,7 @@ function viewPlan() {
   const foldable = sh.data.days.filter(d => d.items.length).map(d => dayKey(mon, d.day));
   const allOpen = foldable.length && foldable.every(k => k in S.dayOpen ? S.dayOpen[k] : addDays(mon, Number(k.split(":")[1])) === todayIso());
   if (foldable.length > 1) html += `<div class="foldrow"><button class="linkbtn small" data-act="daysAll" data-v="${allOpen ? 0 : 1}">${allOpen ? "Alle Tage zuklappen" : "Alle Tage aufklappen"}</button></div>`;
-  html += renderDays(sh.data.days, mon, true);
+  html += `<div class="days">${renderDays(sh.data.days, mon, true)}</div>`;
   return html;
 }
 // Ort/Uhrzeit aus dem Plan und der Termin werden zu einem Chip ("LAA · 17:55")
@@ -1171,7 +1185,7 @@ function viewAdminHelp() {
   <h4>Trainingsanmeldung</h4><p>Athleten können erst zu-/absagen, wenn die Woche geöffnet ist. Trainer sagen nicht zu, können aber „Ich bin nicht da“ eintragen. Wer als Trainer selbst trainiert, setzt in „Mein Konto“ den Haken „Ich trainiere selbst mit“.</p>
   <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Fehlt</i> (zugesagt, aber nicht erschienen). Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
   <h4>Testwerte</h4><p>Jeder trägt die eigenen Werte ein (Leistung → „Testwerte eintragen“). Korrigierst du einen Wert, gilt er als vom Trainer eingetragen und der Athlet kann ihn nicht mehr ändern. Soll ein Test nur vom Trainer eingetragen werden: Leistung → Normen → Test → „Wer trägt ein“.</p>
-  <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
+  <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Läufe ohne Zeit bleiben beim Speichern offen, man kann also nach jedem Lauf zwischenspeichern. Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gewichte vom letzten Mal lassen sich dort mit einem Tipp übernehmen. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
   <h4>Saisonpause und Ausfall</h4><p><b>Saisonpause:</b> Termine → „+ Saisonpause“ (von–bis). In der Zeit fällt jedes Training aus und nichts zählt in die Statistik. <b>Einzelnes Training:</b> Termin antippen → „Training fällt aus“. Absagen wegen <i>Urlaub</i> oder <i>Heimatbesuch</i> zählen nicht als Fehlen.</p>
   <h4>Alte Trainings</h4><p>Nach 14 Tagen bleiben von einem Training nur die Zahlen für die Statistik. Einzelne Absagen, Gründe und Freitext werden gelöscht.</p>
   <h4>Wettkämpfe melden</h4><p>Beim Anlegen eines Wettkampfs wählt der Trainer aus, wen er melden möchte. Nur diese Personen sehen ihn und sagen auf der Startseite zu oder ab. Teilnehmer und Antworten lassen sich danach jederzeit ändern.</p>
@@ -1182,6 +1196,8 @@ function viewAdminHelp() {
   <h4>Supabase pausiert</h4><p>Kostenlose Supabase-Projekte werden nach 7 Tagen <b>ohne jeden Zugriff</b> angehalten, um Rechenleistung zu sparen. Die App zeigt dann nur noch einen Verbindungsfehler, die Daten bleiben aber erhalten. Wieder starten: im Supabase-Dashboard beim Projekt auf <b>Restore</b> klicken (dauert ein paar Minuten).</p>
     <p>Damit es gar nicht so weit kommt, ruft eine kleine GitHub-Aktion zweimal pro Woche die Datenbank kurz auf (Ordner <code>.github/workflows</code>). Kostenlos, liest keine Daten. Unter GitHub → <b>Actions</b> siehst du, ob sie läuft. GitHub schaltet solche geplanten Aktionen ab, wenn im Repository 60 Tage lang nichts passiert. Dann dort auf „Enable workflow“ klicken.</p>
   <h4>Datenschutz</h4><p>Im öffentlichen GitHub-Repository liegt nur der Programmcode. Alle Daten liegen in Supabase und sind nur mit freigeschaltetem Konto erreichbar. Der <b>secret- bzw. service_role-Key</b> umgeht alle Regeln und gehört nie ins Repo, in die App oder in einen Chat. Verletzungen sehen nur Trainer, Admins und die Person selbst.</p>
+  <h4>Benachrichtigungen</h4><p>Jede Person schaltet sie unter Mehr → Einstellungen → Benachrichtigungen auf dem eigenen Gerät ein und wählt, was sie bekommen will. Athleten: Anmeldung offen, Erinnerung am Vorabend um 19 Uhr (nur wer noch nicht geantwortet hat) und Wettkampf-Anfragen. Trainer und Admins: Antworten auf Wettkampf-Meldungen und neue Registrierungen. Auf dem iPhone gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt.</p>
+  <h4>Am Laptop</h4><p>Bei einem breiten Fenster wechselt die App in die Laptop-Ansicht (umstellbar unter Einstellungen → Ansicht). Leistung → Übersicht ist dann eine Tabelle: Spaltenkopf anklicken zum Sortieren, „Als CSV“ öffnet sie in Excel. Unter Tests und Zeiten → Eintragen trägst du die Werte der ganzen Gruppe in einer Tabelle ein; mit Tab springst du ins nächste Feld.</p>
   <h4>Demo</h4><p>Die Demo mit Beispielpersonen können nur noch Admins starten: oben rechts auf das Konto tippen → „Demo ansehen“. Für alle anderen ist sie ausgeblendet.</p>
   <h4>Feedback zur App</h4><p>Nur Admins sehen unter Mehr → Feedback alle Rückmeldungen mit Namen. „Antworten“ zeigt die Antwort allen auf der Pinnwand, „Erledigt“ schiebt sie nach unten.</p>
   <h4>Updates</h4><p>Die Datenbank-Datei heißt <code>supabase/alles_in_einem_vNN.sql</code>, die Nummer ist der Stand. Es gibt immer nur die aktuelle. Kommt eine neue Nummer, diese Datei <b>vor</b> dem Mergen komplett im Supabase SQL Editor ausführen. Sie darf beliebig oft laufen, vorhandene Daten bleiben erhalten. Welcher Stand in Supabase läuft, steht unter Einstellungen → Version. Fehlt ein Update, zeigt die App dem Admin oben in den Einstellungen einen Hinweis.</p>
@@ -1290,8 +1306,10 @@ function viewSettings() {
   const seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-act="pref" data-k="${k}" data-v="${v}" aria-pressed="${prefs[k] === v}">${l}</button>`).join("")}</div>`;
   let html = sqlUpdateCard() + `<h2>Darstellung</h2><div class="card">
       <label class="f"><span>Design</span>${seg("theme", [["system", "Automatisch"], ["light", "Hell"], ["dark", "Dunkel"]])}</label>
-      <label class="f" style="margin:0"><span>Schriftgröße</span>${seg("textSize", [["normal", "Normal"], ["large", "Groß"]])}</label>
-      <div class="hint">Gilt nur auf diesem Gerät.</div></div>
+      <label class="f"><span>Schriftgröße</span>${seg("textSize", [["normal", "Normal"], ["large", "Groß"]])}</label>
+      <label class="f" style="margin:0"><span>Ansicht</span>${seg("layout", [["auto", "Automatisch"], ["phone", "Handy"], ["wide", "Laptop"]])}</label>
+      <div class="hint">Gilt nur auf diesem Gerät. „Automatisch“ wechselt bei einem breiten Fenster (z. B. am Laptop) in die Laptop-Ansicht mit Menü links und breiten Tabellen.</div></div>
+    ${notifyCard()}
     <h2>Mein Konto</h2><div class="card">
       <form data-form="myname"><label class="f"><span>Name</span><input type="text" name="name" required maxlength="60" value="${esc(S.me.display_name)}"></label>
       ${S.me.role !== "athlete" ? `<label class="opt"><input type="checkbox" name="trains" ${trainsP(S.me) ? "checked" : ""}><span><b>Ich trainiere selbst mit</b><span class="small muted">Dann sagst du wie die Athleten zu/ab und erscheinst bei Tests und Statistik.</span></span></label>` : ""}
@@ -1361,6 +1379,67 @@ function viewSettings() {
     <div class="setrow"><span class="grow">Konto löschen<div class="small muted">Entfernt dein Konto und alle deine Daten</div></span><button class="btn sm danger" data-act="deleteMe">Löschen</button></div></div>`;
   return html;
 }
+/* ───── Benachrichtigungen ───── */
+const PUSH_KEY = (window.LA_CONFIG || {}).pushKey || "";
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const NOTIFY_KINDS = () => [
+  ...(trainsP(S.me) ? [["open", "Anmeldung ist offen", "Sobald du für die nächste Woche zu- oder absagen kannst."],
+    ["remind", "Erinnerung am Vorabend", "Um 19 Uhr, wenn du für das Training am nächsten Tag noch nicht geantwortet hast."]] : []),
+  ["comp", isStaff() ? "Wettkämpfe" : "Wettkampf-Anfragen", isStaff() ? "Wenn jemand auf deine Wettkampf-Meldung zu- oder absagt" + (trainsP(S.me) ? ", und wenn du selbst gemeldet wirst." : ".") : "Wenn dich ein Trainer für einen Wettkampf melden möchte."],
+  ...(isStaff() ? [["signup", "Neue Registrierungen", "Wenn sich jemand registriert und auf Freischaltung wartet."]] : [])
+];
+async function pushState() {
+  if (!pushSupported() || S.be.kind !== "supabase" || !PUSH_KEY) return { sub: null };
+  try { const reg = await navigator.serviceWorker.getRegistration(); return { sub: reg ? await reg.pushManager.getSubscription() : null }; } catch { return { sub: null }; }
+}
+function notifyCard() {
+  const on = S.pushOn, perm = "Notification" in window ? Notification.permission : "default", pref = Object.assign({ open: true, remind: true, comp: true, signup: true }, S.me.notify || {});
+  let device;
+  if (S.be.kind !== "supabase") device = `<p class="small muted" style="margin:0">Benachrichtigungen gibt es nur mit einem echten Konto, nicht in der Demo.</p>`;
+  else if (!PUSH_KEY) device = `<p class="small muted" style="margin:0">Benachrichtigungen sind für diese App noch nicht eingerichtet.</p>`;
+  else if (isIOS() && !standalone()) device = `<p class="small" style="margin:0"><b>Auf dem iPhone</b> gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Danach die App über das neue Symbol öffnen und hier einschalten.</p>`;
+  else if (!pushSupported()) device = `<p class="small muted" style="margin:0">Dieser Browser kann keine Benachrichtigungen empfangen. Am besten Chrome, Edge, Firefox oder Safari nehmen.</p>`;
+  else if (perm === "denied") device = `<p class="small" style="margin:0"><b>Benachrichtigungen sind für diese Seite blockiert.</b> Erlaube sie in den Einstellungen des Browsers bzw. Handys (bei der App bzw. Webseite unter „Mitteilungen“) und lade die App neu.</p>`;
+  else device = `<div class="setrow" style="padding:0"><span class="grow"><b>${on ? "Auf diesem Gerät eingeschaltet" : "Auf diesem Gerät aus"}</b><span class="small muted" style="display:block">${on ? "Du bekommst die unten gewählten Nachrichten." : "Einschalten fragt einmal nach der Erlaubnis."}</span></span>
+      <button class="btn sm ${on ? "ghost" : ""}" data-act="${on ? "pushOff" : "pushOn"}">${on ? "Ausschalten" : "Einschalten"}</button></div>
+      ${on ? `<div class="btns"><button class="btn sm ghost" data-act="pushTest">Test-Nachricht schicken</button></div>` : ""}`;
+  return `<h2>Benachrichtigungen</h2><div class="card">${device}</div>
+    <div class="card flush"><div class="subhead">Was möchtest du bekommen?</div>${NOTIFY_KINDS().map(([k, l, d]) => `<label class="setrow notifyrow"><span class="grow"><b>${l}</b><span class="small muted" style="display:block">${d}</span></span>
+      <input type="checkbox" class="switch" data-change="notifyPref" data-k="${k}" ${pref[k] !== false ? "checked" : ""} aria-label="${esc(l)}"></label>`).join("")}</div>
+    <p class="small muted" style="margin:-4px 4px 12px">Gilt für alle Geräte, auf denen du Benachrichtigungen eingeschaltet hast.</p>`;
+}
+const b64uToBytes = s => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const bytesToB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const pushActions = {
+  async pushOn() {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { toast(perm === "denied" ? "Benachrichtigungen wurden blockiert. Du kannst sie in den Browser-Einstellungen wieder erlauben." : "Nicht eingeschaltet."); return render(); }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(PUSH_KEY) });
+      const ua = navigator.userAgent, device = (/iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Gerät") + (standalone() ? " · App" : " · Browser");
+      await S.be.pushRegister(sub.endpoint, bytesToB64u(sub.getKey("p256dh")), bytesToB64u(sub.getKey("auth")), device);
+      S.pushOn = true; render(); toast("Benachrichtigungen eingeschaltet");
+    } catch (e) { toast(deErr(e), "error"); }
+  },
+  async pushOff() {
+    try { const { sub } = await pushState(); if (sub) { await S.be.pushUnregister(sub.endpoint).catch(() => {}); await sub.unsubscribe(); } S.pushOn = false; render(); toast("Auf diesem Gerät ausgeschaltet"); }
+    catch (e) { toast(deErr(e), "error"); }
+  },
+  async pushTest(el) { await quiet(busy(el.parentElement, async () => { await S.be.pushTest(); toast("Test-Nachricht ist unterwegs – sie sollte in wenigen Sekunden ankommen."); })); }
+};
+const pushChanges = {
+  async notifyPref(el) {
+    const notify = Object.assign({ open: true, remind: true, comp: true, signup: true }, S.me.notify || {}, { [el.dataset.k]: el.checked });
+    try { S.me = await S.be.updateProfile(S.me.id, { notify }); const i = S.profiles.findIndex(p => p.id === S.me.id); if (i >= 0) S.profiles[i] = S.me; toast("Gespeichert"); }
+    catch (e) { el.checked = !el.checked; toast(deErr(e), "error"); }
+  }
+};
+// Gerät beim Abmelden abmelden, damit auf geteilten Geräten keine fremden Nachrichten ankommen
+async function pushForget() { try { const { sub } = await pushState(); if (sub) { await S.be.pushUnregister(sub.endpoint).catch(() => {}); await sub.unsubscribe(); } } catch {} }
 const sqlOutdated = () => isAdmin() && S.sqlVersion != null && S.sqlVersion < REQUIRED_SQL;
 const sqlUpdateCard = () => sqlOutdated() ? `<div class="card warncard"><b>Datenbank-Update nötig</b><p class="small" style="margin:6px 0 0">Diese App-Version braucht Datenbank-Stand ${REQUIRED_SQL}, in Supabase läuft Stand ${S.sqlVersion || "älter als 10"}. Führe <code>supabase/alles_in_einem_v${REQUIRED_SQL}.sql</code> komplett im Supabase SQL Editor aus und lade die App dann neu.</p></div>` : "";
 function templateRow(t, i) {
@@ -1600,6 +1679,7 @@ function viewOverview() {
   const lateAll = rows.reduce((n, r) => n + r.a.late, 0);
   const sorted = rows.sort((a, b) => S.statSort === "rate" ? (b.a.rate ?? -1) - (a.a.rate ?? -1) : S.statSort === "late" ? b.a.late - a.a.late || byName(a.p, b.p) : S.statSort === "norm" ? (b.n.total ? b.n.met / b.n.total : -1) - (a.n.total ? a.n.met / a.n.total : -1) : byName(a.p, b.p));
   const seg = Object.entries(STAT_RANGES).map(([k, [l]]) => `<button data-act="statRange" data-v="${k}" aria-pressed="${S.statRange === k}">${l}</button>`).join("");
+  if (isWide()) return overviewTable(rows, { avg, metAll, lateAll, seg });
   return `<div class="seg" style="margin-bottom:12px">${seg}</div>
     <div class="stats four" style="margin-bottom:12px">
       <div class="stat"><b>${rateDot(avg)}${avg == null ? "–" : avg + " %"}</b><span>Ø Beteiligung</span></div>
@@ -1616,14 +1696,110 @@ function viewOverview() {
     ${RATE_LEGEND}
     <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
+// Laptop: alle Athleten in einer Tabelle, Sortieren per Klick auf die Spalte, Export als CSV
+const OV_COLS = [
+  ["name", "Name", r => r.p.display_name, "text"], ["group", "Gruppe", r => groupName(r.p.plan_group_id) || "", "text"],
+  ["rate", "Beteiligung", r => r.a.rate ?? -1], ["att", "Da", r => r.a.attended], ["late", "Zu spät", r => r.a.late], ["noshow", "Fehlt", r => r.a.noShow],
+  ["no", "Abgesagt", r => r.a.no], ["open", "Keine Antwort", r => r.a.open], ["flip", "Umentsch.", r => r.a.flipped],
+  ["norm", "Normen", r => r.n.total + r.n.missing ? r.n.met / (r.n.total + r.n.missing) : -1], ["runs", "Zeiten", r => r.runs]
+];
+function overviewRows(rows) {
+  const from = addDays(todayIso(), -STAT_RANGES[S.statRange][1]);
+  rows.forEach(r => { r.runs = S.runLogs.filter(l => l.user_id === r.p.id && l.log_date >= from).length; });
+  const col = OV_COLS.find(c => c[0] === S.statSort) || OV_COLS[0], dir = S.statDir === "asc" ? 1 : S.statDir === "desc" ? -1 : col[3] === "text" ? 1 : -1;
+  return rows.sort((a, b) => { const x = col[2](a), y = col[2](b); return (typeof x === "string" ? x.localeCompare(y, "de") : x - y) * dir || byName(a.p, b.p); });
+}
+function overviewTable(rows, t) {
+  const sorted = overviewRows(rows), cur = S.statSort || "name";
+  const th = ([k, l, , type]) => `<th class="${type === "text" ? "" : "num"}"><button class="thbtn" data-act="statSort" data-v="${k}" aria-pressed="${cur === k}">${l}${cur === k ? (S.statDir === "asc" || (!S.statDir && type === "text") ? " ▲" : " ▼") : ""}</button></th>`;
+  const num = (v, warn) => `<td class="num ${v && warn ? "warnc" : ""}">${v || '<span class="muted">0</span>'}</td>`;
+  return `<div class="widehead"><div class="seg">${t.seg}</div><button class="btn sm ghost" data-act="ovExport">Als CSV (Excel)</button></div>
+    <div class="stats four" style="margin-bottom:12px">
+      <div class="stat"><b>${rateDot(t.avg)}${t.avg == null ? "–" : t.avg + " %"}</b><span>Ø Beteiligung</span></div>
+      <div class="stat ${t.lateAll ? "warn" : ""}"><b>${t.lateAll}</b><span>Verspätungen</span></div>
+      <div class="stat"><b>${t.metAll}/${rows.length}</b><span>alle Normen erfüllt</span></div>
+      <div class="stat"><b>${rows.filter(r => r.inj).length}</b><span>verletzt</span></div></div>
+    <div class="card flush tablewrap"><table class="wtable"><thead><tr>${OV_COLS.map(th).join("")}</tr></thead><tbody>
+    ${sorted.map(r => { const { p, a, n, inj } = r; return `<tr data-act="athleteOpen" data-id="${esc(p.id)}" tabindex="0">
+      <td><b>${esc(p.display_name)}</b>${inj ? ' <span class="chip off">verletzt</span>' : ""}</td><td class="muted">${esc(groupName(p.plan_group_id) || "–")}</td>
+      <td class="num ratecell">${rateBar(a.rate)}<b>${a.rate == null ? "–" : a.rate + " %"}</b></td><td class="num">${a.counted ? `${a.attended}/${a.counted}` : "–"}</td>
+      ${num(a.late, 1)}${num(a.noShow, 1)}${num(a.no)}${num(a.open)}${num(a.flipped)}
+      <td class="num">${n.total || n.missing ? `${n.met}/${n.total + n.missing}` : '<span class="muted">–</span>'}</td><td class="num">${r.runs || '<span class="muted">0</span>'}</td></tr>`; }).join("") || `<tr><td colspan="${OV_COLS.length}" class="muted">Noch keine Athleten</td></tr>`}
+    </tbody></table></div>${RATE_LEGEND}
+    <p class="small muted" style="margin:8px 4px">Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. „Zeiten“ = Einträge mit Laufzeiten im Zeitraum.</p>`;
+}
+function ovCsv() {
+  const rows = overviewRows(trainees().map(p => ({ p, a: attendanceStats(p.id, S.stats.sessions, S.stats.att), n: normStatus(p.id), inj: currentInjury(p.id) })));
+  const q = v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Zu spät", "Nicht erschienen", "Abgesagt", "Keine Antwort", "Umentschieden", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Zeiten-Einträge", "Verletzt", "Absagegründe"];
+  const lines = rows.map(({ p, a, n, inj, runs }) => [p.display_name, groupName(p.plan_group_id) || "", a.rate ?? "", a.attended, a.counted, a.late, a.noShow, a.no, a.open, a.flipped, a.excused, n.met, n.total + n.missing, runs, inj ? "ja" : "",
+    Object.entries(a.reasons).map(([k, v]) => `${v}x ${REASONS[k] || k}`).join(", ")].map(q).join(";"));
+  return "\ufeff" + [head.join(";"), ...lines].join("\r\n");
+}
+
+// Laptop: Testwerte als Tabelle – Athleten als Zeilen, mehrere Tests als Spalten
+function viewEnterWide() {
+  const tests = S.tests.filter(t => t.active);
+  if (!tests.length) return `<div class="card muted">Noch keine Tests angelegt (unter „Normen“).</div>`;
+  const cats = ["sprint", "sprung", "kraft", "sonstiges"].filter(c => tests.some(t => t.category === c));
+  const cat = cats.includes(S.enterCat) ? S.enterCat : cats[0]; S.enterCat = cat;
+  const cols = tests.filter(t => t.category === cat), date = S.enterDate || todayIso(), athletes = trainees().sort(byName);
+  const inp = (name, v, t) => `<input type="text" inputmode="decimal" name="${name}" value="${v == null ? "" : esc(fmtNum(v, t.unit))}" placeholder="${esc(t.unit)}" autocomplete="off">`;
+  return `<div class="widehead"><div class="seg">${cats.map(c => `<button data-act="enterCat" data-v="${c}" aria-pressed="${c === cat}">${CAT_LABEL[c]}</button>`).join("")}</div>
+      <label class="inl">Datum <input type="date" value="${esc(date)}" data-change="enterDate"></label>
+      <button class="btn sm ghost" data-act="enterSingle">Nur ein Test</button></div>
+    <form data-form="bulkMatrix" data-date="${esc(date)}"><div class="card flush tablewrap"><table class="wtable entertable"><thead><tr><th>Name</th>
+      ${cols.map(t => `<th class="num" title="${esc(t.note || "")}">${esc(t.name)}${t.unit ? ` <span class="muted">(${esc(t.unit)})</span>` : ""}${t.sides ? '<br><span class="muted small">links · rechts</span>' : ""}</th>`).join("")}</tr></thead><tbody>
+      ${athletes.map(p => { const inj = injuredOn(p.id, date, "exclude_tests");
+        return `<tr class="${inj ? "dim" : ""}"><td><b>${esc(p.display_name)}</b><span class="small muted" style="display:block">${inj ? "verletzt · " : ""}${esc(groupName(p.plan_group_id) || "")}</span></td>
+        ${cols.map(t => { const ex = S.results.find(r => r.user_id === p.id && r.test_id === t.id && r.test_date === date), n = normFor(t, p.id);
+          return `<td class="num"><span class="cellin">${t.sides ? inp(`l_${p.id}_${t.id}`, ex && ex.value_left, t) + inp(`r_${p.id}_${t.id}`, ex && ex.value_right, t) : inp(`v_${p.id}_${t.id}`, ex && ex.value, t)}</span>${n ? `<span class="small muted cellnorm">Norm ${esc(fmtNum(n.value, t.unit))}${ex ? " " + (meets(t, ex.value, n) ? "✓" : "✗") : ""}</span>` : ""}</td>`; }).join("")}</tr>`; }).join("")}
+      </tbody></table></div>
+      <div class="btns"><button class="btn">Werte speichern</button></div></form>
+    <p class="small muted" style="margin:8px 4px">Mit Tab springst du ins nächste Feld. Vorhandene Werte des Tages stehen schon drin; geänderte werden überschrieben, leere Felder bleiben unberührt. Zeiten über 60 s als 1:52,30.</p>`;
+}
+
+// Laptop: Zeiten der Gruppe für ein Training eintragen (Athleten als Zeilen, Läufe als Spalten)
+function planDayFor(u, date) {
+  const plan = planForWeek(mondayOf(date)), sheets = plan && S.sheetCache[plan.id], p = person(u) || {};
+  if (!sheets || !sheets.length) return null;
+  const sh = sheets.find(x => (x.user_ids || []).includes(u)) || sheets.find(x => x.group_id && x.group_id === p.plan_group_id);
+  return sh ? (sh.data.days || []).find(x => x.day === dowOf(date)) || null : null;
+}
+function timesMatrix() {
+  const date = S.timesDate || todayIso(), plan = planForWeek(mondayOf(date));
+  if (plan && !S.sheetCache[plan.id]) { sheetsOf(plan).then(render).catch(() => {}); return `<div class="card muted">Lädt …</div>`; }
+  const people = trainees().sort(byName).filter(p => !injuredOn(p.id, date, "exclude_attendance") || myLogs(p.id, date).length);
+  const rows = people.map(p => {
+    const log = myLogs(p.id, date)[0] || null, spec = []; tempoItems(planDayFor(p.id, date)).forEach(it => spec.push(...runSpec(it)));
+    const runs = log ? allRuns(log.runs) : spec.map(d => ({ d, t: null }));
+    return { p, log, runs, spec };
+  });
+  const n = Math.min(40, Math.max(S.timesCols || 0, ...rows.map(r => r.runs.length), 1));
+  return `<div class="widehead"><label class="inl">Training am <input type="date" value="${esc(date)}" max="${todayIso()}" data-change="timesDateWide"></label>
+      <button class="btn sm ghost" data-act="timesCol">+ Spalte</button></div>
+    <form data-form="timesMatrix" data-date="${esc(date)}"><div class="card flush tablewrap"><table class="wtable entertable"><thead><tr><th>Name</th><th class="num">Strecke</th>
+      ${Array.from({ length: n }, (_, i) => `<th class="num">${i + 1}</th>`).join("")}<th class="num">Ø</th></tr></thead><tbody>
+      ${rows.map(({ p, log, runs, spec }) => { const done = runs.filter(r => r.t != null), uni = runs.length && runs.every(r => r.d === runs[0].d);
+        return `<tr><td><b>${esc(p.display_name)}</b><span class="small muted" style="display:block">${esc(groupName(p.plan_group_id) || "")}${log ? "" : spec.length ? " · aus dem Plan" : ""}</span></td>
+        <td class="num">${uni || !runs.length ? `<input type="text" inputmode="numeric" class="dist" name="d_${p.id}" value="${runs[0] ? esc(runs[0].d) : ""}" placeholder="m" aria-label="Strecke">` : '<span class="small muted">je Lauf</span>'}</td>
+        ${Array.from({ length: n }, (_, i) => { const r = runs[i]; return `<td class="num"><input type="text" inputmode="decimal" name="t_${p.id}_${i}" value="${r && r.t != null ? esc(fmtT(r.t)) : ""}" placeholder="${r && r.d && !uni ? r.d + " m" : ""}" autocomplete="off" aria-label="Lauf ${i + 1}"></td>`; }).join("")}
+        <td class="num"><b>${done.length && uni ? esc(fmtT2(avgOf(done.map(r => r.t)))) : "–"}</b></td></tr>`; }).join("")}
+      </tbody></table></div>
+      <div class="btns"><button class="btn">Zeiten speichern</button></div></form>
+    <p class="small muted" style="margin:8px 4px">Die Strecken kommen aus dem Plan der jeweiligen Gruppe. Leere Felder bleiben offen, wie beim Eintragen am Handy. Was die Athleten selbst eingetragen haben, steht schon drin und wird nur geändert, wo du etwas änderst.</p>`;
+}
+
 function viewEnter() {
+  if (isWide() && !S.enterSingle) return viewEnterWide();
   const tests = S.tests.filter(t => t.active);
   if (!tests.length) return `<div class="card muted">Noch keine Tests angelegt (unter „Normen“).</div>`;
   const t = testById(S.enterTest) || tests[0]; S.enterTest = t.id;
+  const back = isWide() ? `<div class="btns" style="margin:0 0 10px"><button class="btn sm ghost" data-act="enterMatrix">← Alle Tests als Tabelle</button></div>` : "";
   const date = S.enterDate || todayIso();
   const athletes = trainees().sort(byName);
   const inp = (name, v) => `<input type="text" inputmode="decimal" name="${name}" value="${v == null ? "" : esc(fmtNum(v, t.unit))}" placeholder="${esc(t.unit)}" autocomplete="off">`;
-  return `<div class="card">
+  return back + `<div class="card">
     <div class="two"><label class="f"><span>Test</span><select data-change="enterTest">${tests.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.name)}${x.unit ? " (" + esc(x.unit) + ")" : ""}</option>`).join("")}</select></label>
     <label class="f"><span>Datum</span><input type="date" value="${esc(date)}" data-change="enterDate"></label></div>
     <p class="small muted" style="margin:0">${esc(t.note || "")}${t.sides ? " · links und rechts jeweils der beste Versuch" : ""}${t.unit === "s" ? " · Zeiten über 60 s als 1:52,30 eingeben" : ""}</p></div>
@@ -1773,6 +1949,9 @@ function fmtT(v) {
 }
 // Durchschnitte immer mit zwei Nachkommastellen
 const fmtT2 = v => { v = Number(v); if (!isFinite(v)) return "–"; if (v >= 60) { const m = Math.floor(v / 60), r = v - m * 60; return `${m}:${r.toFixed(2).padStart(5, "0").replace(".", ",")}`; } return v.toFixed(2).replace(".", ","); };
+// Alle Läufe eines Eintrags, auch noch offene (ohne Zeit) – fürs Bearbeiten
+const allRuns = runs => (Array.isArray(runs) ? runs : []).map(r => ({ d: Number(r && r.d) || 0, t: r && r.t != null && isFinite(Number(r.t)) && Number(r.t) > 0 ? Number(r.t) : null })).filter(r => r.d || r.t);
+const openRuns = runs => allRuns(runs).filter(r => r.t == null).length;
 const cleanRuns = runs => (Array.isArray(runs) ? runs : []).map(r => ({ d: Number(r && r.d) || 0, t: Number(r && r.t) })).filter(r => isFinite(r.t) && r.t > 0);
 function runsText(runs) {
   const rs = cleanRuns(runs); if (!rs.length) return "";
@@ -1807,7 +1986,7 @@ function dayTools(d, date) {
   const tempo = isTempoDay(d), mine = myLogs(S.me.id, date), btns = [];
   let sum = "";
   if (trainsP(S.me) && (tempo || mine.length)) {
-    sum = mine.map(r => `<div class="small mytimes"><b>Deine Zeiten</b> ${esc(runsText(r.runs))}</div>`).join("");
+    sum = mine.map(r => { const o = openRuns(r.runs); return `<div class="small mytimes"><b>Deine Zeiten</b> ${esc(runsText(r.runs))}${o ? ` <span class="muted">· noch ${o} offen</span>` : ""}</div>`; }).join("");
     btns.push(`<button class="btn sm ghost" data-act="timesOpen" data-date="${date}">${ICON.clock}${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button>`);
   }
   if (isStaff() && tempo) {
@@ -1828,10 +2007,16 @@ function timesSheet(date, id, uidFor) {
   const log = id ? S.runLogs.find(r => r.id === id) : myLogs(u, date)[0] || null;
   if (log) date = log.log_date;
   const d = planDay(date), tempo = tempoItems(d);
-  let rows = log ? cleanRuns(log.runs) : [];
+  let rows = log ? allRuns(log.runs) : [];
   let title = log ? log.title : "Tempoläufe";
+  const spec = []; tempo.forEach(it => spec.push(...runSpec(it)));
+  // Eigener Eintrag mit weniger Läufen als im Plan (z. B. vor diesem Update gespeichert): fehlende Läufe wieder anhängen
+  if (log && own && spec.length > rows.length) {
+    const have = {}; rows.forEach(r => have[r.d] = (have[r.d] || 0) + 1);
+    spec.forEach(m => { if (have[m]) have[m]--; else rows.push({ d: m, t: null }); });
+  }
   if (!log) {
-    tempo.forEach(it => runSpec(it).forEach(m => rows.push({ d: m, t: null })));
+    spec.forEach(m => rows.push({ d: m, t: null }));
     if (tempo[0]) title = PlanFormat.formatRx(tempo[0].details, tempo[0].text).title || title;
     if (!rows.length) rows = [{ d: null, t: null }, { d: null, t: null }, { d: null, t: null }];
   }
@@ -1839,12 +2024,12 @@ function timesSheet(date, id, uidFor) {
   sheet(`<h3>${log ? "Zeiten ändern" : "Zeiten eintragen"}</h3>
     <p class="small muted">${own ? "" : `<b>${esc((person(u) || {}).display_name || "?")}</b> · `}${planLine ? `Im Plan: ${esc(planLine)}` : "Trag Strecke und Zeit je Lauf ein."}</p>
     <form data-form="times" data-id="${esc(log ? log.id : "")}" data-uid="${esc(u)}">
-      <div class="two"><label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}"></label>
+      <div class="two"><label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="timesDate"></label>
       <label class="f"><span>Was</span><input type="text" name="title" maxlength="120" value="${esc(title)}"></label></div>
       <div class="runs" id="runs">${rows.map(runRow).join("")}</div>
       <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="runAdd">+ Lauf</button></div>
       <label class="f" style="margin-top:12px"><span>Bemerkung <span class="muted">(freiwillig, sieht auch der Trainer)</span></span><input type="text" name="note" maxlength="300" value="${esc(log ? log.note : "")}" placeholder="z. B. Spikes, Gegenwind"></label>
-      <div class="hint">Zeiten wie 14,2 oder 1:05,3. Felder ohne Zeit werden nicht gespeichert. ${own ? "Deine Zeiten sehen nur du und die Trainer." : ""}</div>
+      <div class="hint">Zeiten wie 14,2 oder 1:05,3. Du kannst zwischendurch speichern: Läufe ohne Zeit bleiben offen stehen und du trägst sie später nach. Einen Lauf ganz streichen: X. ${own ? "Deine Zeiten sehen nur du und die Trainer." : ""}</div>
       <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
     ${log ? `<div class="btns"><button class="btn danger block" data-act="timesDelete" data-id="${esc(log.id)}">Eintrag löschen</button></div>` : ""}`);
 }
@@ -1893,10 +2078,11 @@ function myTimesHtml(u) {
 }
 function viewTimes() {
   if (!isStaff()) return myTimesHtml(S.me.id);
-  const views = [["day", "Nach Training"], ["dist", "Nach Strecke"], ...(trainsP(S.me) ? [["mine", "Meine"]] : [])];
+  const views = [["day", "Nach Training"], ["dist", "Nach Strecke"], ...(isWide() ? [["enter", "Eintragen"]] : []), ...(trainsP(S.me) ? [["mine", "Meine"]] : [])];
   if (!views.some(([v]) => v === S.timesView)) S.timesView = "day";
   let html = `<div class="sortrow small muted">${views.map(([k, l]) => `<button class="linkbtn small" data-act="timesView" data-v="${k}" ${S.timesView === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>`;
   if (S.timesView === "mine") return html + myTimesHtml(S.me.id);
+  if (S.timesView === "enter") return html + timesMatrix();
   const team = new Set(trainees().map(p => p.id));
   if (S.timesView === "day") {
     const days = {};
@@ -1929,50 +2115,73 @@ function viewTimes() {
 }
 
 /* ───── Trainingstagebuch (privat) ───── */
+// Dieselbe Übung erkennen, auch wenn sie einmal als Abkürzung und einmal ausgeschrieben dasteht (z. B. „Rum.Kh“ / „Rumänisches Kreuzheben“)
+function exKey(name) {
+  const k = norm(name); if (!k) return "";
+  const e = S.exercises.find(x => norm(x.name) === k || (x.abbreviation && norm(x.abbreviation) === k));
+  return e ? "ex:" + e.id : k;
+}
+const hasWeight = w => w && ((w.kg != null && w.kg !== "") || String(w.reps || "").trim());
 function lastWeight(name, before) {
-  const k = norm(name); if (!k) return null;
+  const k = exKey(name); if (!k) return null;
   for (const e of S.diary.filter(x => x.user_id === S.me.id && x.entry_date < before).sort((a, b) => b.entry_date.localeCompare(a.entry_date))) {
-    const w = (e.weights || []).find(x => norm(x.name) === k && x.kg != null && x.kg !== "");
-    if (w) return { kg: w.kg, reps: w.reps, date: e.entry_date };
+    const w = (e.weights || []).find(x => exKey(x.name) === k && hasWeight(x));
+    if (w) return { kg: w.kg == null || w.kg === "" ? null : w.kg, reps: w.reps || "", date: e.entry_date };
   }
   return null;
 }
-const weightHint = (name, before) => { const l = lastWeight(name, before); return l ? `zuletzt ${fmtNum(l.kg, "kg")} kg${l.reps ? " · " + l.reps : ""} am ${dm(l.date)}` : ""; };
+const weightHint = (name, before) => { const l = lastWeight(name, before); return l ? `zuletzt ${[l.kg != null && fmtNum(l.kg, "kg") + " kg", l.reps].filter(Boolean).join(" · ")} am ${dm(l.date)}` : ""; };
+// w.plan: Vorschlag aus dem Plan – Sätze nur als grauer Platzhalter, damit unberührte Vorschläge nicht gespeichert werden
 const weightRow = (w, date) => `<div class="wrow" data-w><input type="text" name="wn" maxlength="60" list="wnames" value="${esc(w.name || "")}" placeholder="Übung" aria-label="Übung" data-change="wName" data-date="${esc(date)}">
   <input type="text" inputmode="decimal" name="wk" value="${w.kg == null || w.kg === "" ? "" : esc(fmtNum(w.kg, "kg"))}" placeholder="kg" aria-label="Gewicht in kg">
-  <input type="text" name="wr" maxlength="20" value="${esc(w.reps || "")}" placeholder="3x5" aria-label="Sätze und Wiederholungen">
+  <input type="text" name="wr" maxlength="20" value="${w.plan ? "" : esc(w.reps || "")}" placeholder="${esc(w.plan && w.reps ? w.reps : "3x5")}" aria-label="Sätze und Wiederholungen">
   <button type="button" class="iconbtn" data-act="wRemove" aria-label="Zeile entfernen">${ICON.x}</button><span class="whint small muted">${esc(weightHint(w.name, date))}</span></div>`;
-function diarySheet(date) {
+// Übungen des Plantags (ohne Aufwärmen und Hinweiszeilen)
+function planExercises(d) {
+  return d ? d.items.filter(it => !itemKind(it.text) && !WARMUP_RE.test(it.text.trim())).slice(0, 20)
+    .map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return { name: rx.title || it.text, kg: null, reps: (rx.main || "").replace(/ × /g, "x").slice(0, 20), plan: true }; }) : [];
+}
+// Stand des offenen Tagebuch-Formulars (für den Wechsel des Datums)
+function diaryFormState(f) {
+  return { feeling: Number((f.querySelector("[name=feeling]:checked") || {}).value) || null, note: f.note.value,
+    weights: [...f.querySelectorAll("[data-w]")].map(r => ({ name: r.querySelector("[name=wn]").value, kg: r.querySelector("[name=wk]").value.trim() === "" ? null : parseVal(r.querySelector("[name=wk]").value), reps: r.querySelector("[name=wr]").value, ph: r.querySelector("[name=wr]").placeholder })) };
+}
+function diarySheet(date, carry) {
   date = date || todayIso();
-  const e = diaryOf(date), d = planDay(date), mine = myLogs(S.me.id, date);
-  let weights = e ? (e.weights || []) : [];
-  // Am Krafttag die Übungen aus dem Plan vorschlagen (ohne Aufwärmen)
-  if (!e && d && /kraft/i.test(d.title || "")) weights = d.items.filter(it => !itemKind(it.text) && !WARMUP_RE.test(it.text.trim())).slice(0, 14)
-    .map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return { name: rx.title || it.text, kg: null, reps: (rx.main || "").replace(/ × /g, "x").slice(0, 20) }; });
+  const e = carry && carry.id ? S.diary.find(x => x.id === carry.id) : diaryOf(date), d = planDay(date), mine = myLogs(S.me.id, date);
+  let weights = carry ? carry.weights.map(w => { const plan = !w.reps && !!w.ph && w.ph !== "3x5"; return { name: w.name, kg: w.kg, reps: w.reps || (plan ? w.ph : ""), plan }; })
+    : e ? (e.weights || []) : (d && /kraft/i.test(d.title || "") ? planExercises(d) : []);
+  // „Gewichte vom letzten Mal“: für Übungen des Tages (oder schon eingetragene), zu denen es frühere Werte gibt
+  const cand = [...weights.map(w => w.name), ...planExercises(d).map(w => w.name)].filter(Boolean);
+  const seen = new Set(), prev = cand.filter(n => { const k = exKey(n); if (!k || seen.has(k)) return false; seen.add(k); return !!lastWeight(n, date); });
+  const fillable = prev.filter(n => { const w = weights.find(x => exKey(x.name) === exKey(n)); return !w || !hasWeight(Object.assign({}, w, w.plan ? { reps: "" } : {})); });
+  const feeling = carry ? carry.feeling : e && e.feeling || 0, note = carry ? carry.note : e ? e.note : "";
   const names = [...new Set([...S.diary.flatMap(x => (x.weights || []).map(w => w.name)), ...S.exercises.map(x => x.abbreviation || x.name)].filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
   sheet(`<h3>Tagebuch</h3><p class="small muted">${d && d.title ? `Im Plan: ${esc(d.title)} · ` : ""}Siehst nur du.</p>
     <form data-form="diary" data-id="${esc(e ? e.id : "")}">
       <label class="f"><span>Tag</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="diaryDate"></label>
       <div class="small" style="font-weight:600;margin-bottom:5px">Wie hast du dich gefühlt?</div>
-      <div class="seg" role="radiogroup" style="margin-bottom:4px">${[0, 1, 2, 3, 4, 5].map(v => `<label class="segopt"><input type="radio" name="feeling" value="${v || ""}" ${(e && e.feeling || 0) === v ? "checked" : ""}><span>${v || "–"}</span></label>`).join("")}</div>
+      <div class="seg" role="radiogroup" style="margin-bottom:4px">${[0, 1, 2, 3, 4, 5].map(v => `<label class="segopt"><input type="radio" name="feeling" value="${v || ""}" ${(feeling || 0) === v ? "checked" : ""}><span>${v || "–"}</span></label>`).join("")}</div>
       <div class="hint" style="margin-bottom:12px">1 = sehr schlecht · 3 = okay · 5 = sehr gut</div>
-      <label class="f"><span>Wie lief es?</span><textarea name="note" rows="3" maxlength="2000" placeholder="z. B. Starts gut, hinten raus müde">${esc(e ? e.note : "")}</textarea></label>
+      <label class="f"><span>Wie lief es?</span><textarea name="note" rows="3" maxlength="2000" placeholder="z. B. Starts gut, hinten raus müde">${esc(note)}</textarea></label>
       <div class="small" style="font-weight:600;margin-bottom:5px">Gewichte <span class="muted" style="font-weight:400">(freiwillig)</span></div>
+      ${fillable.length ? `<button type="button" class="btn sm prevbtn" data-act="wPrev" data-date="${esc(date)}" data-names="${esc(JSON.stringify(prev))}">${ICON.flip} Gewichte vom letzten Mal übernehmen (${fillable.length} ${fillable.length === 1 ? "Übung" : "Übungen"})</button>` : ""}
       <div id="weights">${weights.map(w => weightRow(w, date)).join("")}</div>
       <datalist id="wnames">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="wAdd" data-date="${esc(date)}">+ Übung</button></div>
-      <div class="hint">Zeilen ohne Gewicht werden nicht gespeichert. Ohne Zusatzgewicht: 0 eintragen.</div>
+      <div class="hint">Gespeichert wird jede Übung mit Gewicht oder Sätzen. Ohne Zusatzgewicht reicht „3x8“. Leere Vorschläge aus dem Plan fallen weg.</div>
       ${trainsP(S.me) ? `<div class="diarytimes"><div class="small" style="font-weight:600">Zeiten <span class="muted" style="font-weight:400">(sieht auch der Trainer)</span></div>
-        ${mine.map(r => `<div class="small">${esc(runsText(r.runs))}</div>`).join("") || `<div class="small muted">Keine eingetragen.</div>`}
+        ${mine.map(r => `<div class="small">${esc(runsText(r.runs))}${openRuns(r.runs) ? ` <span class="muted">· noch ${openRuns(r.runs)} offen</span>` : ""}</div>`).join("") || `<div class="small muted">Keine eingetragen.</div>`}
         <button type="button" class="linkbtn small" data-act="timesOpen" data-date="${esc(date)}">${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button></div>` : ""}
       <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
     ${e ? `<div class="btns"><button class="btn danger block" data-act="diaryDelete" data-id="${esc(e.id)}">Eintrag löschen</button></div>` : ""}`);
+  if (carry) markDirty();
 }
 function viewDiary() {
   const list = S.diary.filter(e => e.user_id === S.me.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date));
   return `<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="diaryOpen" data-date="${todayIso()}">${diaryOf(todayIso()) ? "Eintrag von heute öffnen" : "+ Eintrag für heute"}</button></div>
     ${list.length ? `<div class="card flush">${list.slice(0, 120).map(e => { const ws = (e.weights || []).filter(w => w.name), t = myLogs(S.me.id, e.entry_date);
-      const meta = [e.note, ws.length && ws.slice(0, 3).map(w => `${w.name}${w.kg != null && w.kg !== "" ? " " + fmtNum(w.kg, "kg") + " kg" : ""}`).join(", ") + (ws.length > 3 ? " …" : ""), t.length && "Zeiten: " + t.map(r => runsText(r.runs)).join("; ")].filter(Boolean).join(" · ");
+      const meta = [e.note, ws.length && ws.slice(0, 3).map(w => `${w.name}${w.kg != null && w.kg !== "" ? " " + fmtNum(w.kg, "kg") + " kg" : w.reps ? " " + w.reps : ""}`).join(", ") + (ws.length > 3 ? " …" : ""), t.length && "Zeiten: " + t.map(r => runsText(r.runs)).join("; ")].filter(Boolean).join(" · ");
       return `<button class="row" data-act="diaryOpen" data-date="${esc(e.entry_date)}"><span class="grow"><span class="name">${fmtDay(e.entry_date)}${e.feeling ? ` <span class="chip feel f${e.feeling}">${FEEL[e.feeling]}</span>` : ""}</span>
         <span class="meta">${esc(meta) || "&nbsp;"}</span></span><span class="chev">${ICON.chev}</span></button>`; }).join("")}</div>`
       : `<div class="card muted">Noch keine Einträge. Du kannst auch im Trainingsplan beim jeweiligen Tag auf „Tagebuch“ tippen.</div>`}
@@ -2013,17 +2222,35 @@ const logActions = {
     if (rows.length >= 40) return toast("Mehr als 40 Läufe passen nicht in einen Eintrag.", "error");
     const last = rows[rows.length - 1];
     box.insertAdjacentHTML("beforeend", runRow({ d: last ? Number(last.querySelector("[name=d]").value) || null : null, t: null }));
-    box.lastElementChild.querySelector(last && last.querySelector("[name=d]").value ? "[name=t]" : "[name=d]").focus();
+    box.lastElementChild.querySelector(last && last.querySelector("[name=d]").value ? "[name=t]" : "[name=d]").focus(); markDirty();
   },
-  runRemove(el) { el.closest("[data-run]").remove(); },
+  runRemove(el) { el.closest("[data-run]").remove(); markDirty(); },
   async timesDelete(el) {
     const l = S.runLogs.find(r => r.id === el.dataset.id); if (!l) return;
     if (!await ask("Zeiten löschen?", `Der Eintrag vom ${fmtDay(l.log_date)} wird gelöscht.`, "Löschen", true)) return timesSheet(l.log_date, l.id, l.user_id);
     await quiet(busy(null, async () => { await S.be.removeRow("run_logs", l.id); await reloadLogs(); render(); toast("Gelöscht"); }));
   },
   diaryOpen(el) { diarySheet(el.dataset.date); },
-  wAdd(el) { const box = $("#weights"); if (box.children.length >= 40) return; box.insertAdjacentHTML("beforeend", weightRow({}, el.dataset.date)); box.lastElementChild.querySelector("[name=wn]").focus(); },
-  wRemove(el) { el.closest("[data-w]").remove(); },
+  wAdd(el) { const box = $("#weights"); if (box.children.length >= 40) return; box.insertAdjacentHTML("beforeend", weightRow({}, el.dataset.date)); box.lastElementChild.querySelector("[name=wn]").focus(); markDirty(); },
+  wRemove(el) { el.closest("[data-w]").remove(); markDirty(); },
+  wPrev(el) {
+    const date = el.dataset.date, names = JSON.parse(el.dataset.names || "[]"), box = $("#weights"); let n = 0;
+    const rows = [...box.querySelectorAll("[data-w]")];
+    for (const name of names) {
+      const last = lastWeight(name, date); if (!last) continue;
+      const row = rows.find(r => exKey(r.querySelector("[name=wn]").value) === exKey(name));
+      if (row) {
+        const kg = row.querySelector("[name=wk]"), rp = row.querySelector("[name=wr]");
+        if (kg.value.trim() || rp.value.trim()) continue;          // schon ausgefüllt: nicht überschreiben
+        if (last.kg != null) kg.value = fmtNum(last.kg, "kg"); rp.value = last.reps || "";
+        row.classList.add("prefilled"); n++;
+      } else if (box.children.length < 40) {
+        box.insertAdjacentHTML("beforeend", weightRow({ name, kg: last.kg, reps: last.reps }, date)); box.lastElementChild.classList.add("prefilled"); n++;
+      }
+    }
+    el.remove(); markDirty();
+    toast(n ? `${n} ${n === 1 ? "Übung" : "Übungen"} vom letzten Mal übernommen – anpassen, was sich geändert hat, dann speichern` : "Nichts zu übernehmen");
+  },
   async diaryDelete(el) {
     const e = S.diary.find(x => x.id === el.dataset.id); if (!e) return;
     if (!await ask("Eintrag löschen?", `Der Tagebuch-Eintrag vom ${fmtDay(e.entry_date)} wird gelöscht.`, "Löschen", true)) return diarySheet(e.entry_date);
@@ -2039,33 +2266,113 @@ const logChanges = {
     catch (e) { toast(deErr(e), "error"); }
     render();
   },
-  diaryDate(el) { if (el.value && el.value <= todayIso()) diarySheet(el.value); },
-  myTestsDate(el) { if (el.value && el.value <= todayIso()) myTestsSheet(el.value); },
+  // Datum im Tagebuch geändert: Gibt es dort schon einen Eintrag, diesen öffnen. Sonst das Eingetragene mitnehmen.
+  diaryDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const there = diaryOf(v);
+    if (there && there.id !== f.dataset.id) { if (sheetDirty() && !confirm("Für diesen Tag gibt es schon einen Eintrag. Ihn öffnen? Was du hier eingetragen hast, wird nicht gespeichert.")) { el.value = el.defaultValue; return; } return diarySheet(v); }
+    diarySheet(v, Object.assign(diaryFormState(f), { id: f.dataset.id || null }));
+  },
+  // Datum bei den Testwerten geändert: eingetippte Werte mitnehmen, wo am neuen Tag noch nichts steht
+  myTestsDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const typed = {}; f.querySelectorAll("input[type=text]:not(:disabled)").forEach(i => { if (i.value !== i.defaultValue) typed[i.name] = i.value; });
+    myTestsSheet(v);
+    let kept = 0, lost = 0;
+    Object.entries(typed).forEach(([k, val]) => { const i = document.querySelector(`#dlg form[data-form=myTests] [name="${k}"]`); if (i && !i.disabled && !i.value) { i.value = val; kept++; } else lost++; });
+    if (kept) markDirty();
+    if (lost) toast(`${lost} ${lost === 1 ? "Wert" : "Werte"} nicht übernommen – an diesem Tag steht dort schon etwas.`, "error");
+  },
+  // Datum bei den Zeiten geändert: gibt es dort schon einen Eintrag, diesen öffnen
+  timesDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const there = myLogs(f.dataset.uid, v).find(l => l.id !== f.dataset.id);
+    if (!there) return;
+    if (sheetDirty() && !confirm("Für diesen Tag gibt es schon Zeiten. Den Eintrag öffnen? Was du hier eingetragen hast, wird nicht gespeichert.")) { el.value = el.defaultValue; return; }
+    timesSheet(v, there.id, there.user_id);
+  },
   wName(el) { const h = el.closest("[data-w]").querySelector(".whint"); if (h) h.textContent = weightHint(el.value, el.dataset.date); }
 };
 const logForms = {
+  // Laptop: Testwerte-Tabelle speichern
+  async bulkMatrix(f) {
+    const date = f.dataset.date; let n = 0; const bad = [];
+    const changed = name => { const i = f.elements[name]; return i && i.value.trim() !== i.defaultValue.trim(); };
+    for (const p of trainees()) for (const t of S.tests.filter(x => x.active)) {
+      const keys = t.sides ? [`l_${p.id}_${t.id}`, `r_${p.id}_${t.id}`] : [`v_${p.id}_${t.id}`];
+      if (!keys.some(k => f.elements[k]) || !keys.some(changed)) continue;
+      const ex = S.results.find(r => r.user_id === p.id && r.test_id === t.id && r.test_date === date);
+      const row = { user_id: p.id, test_id: t.id, test_date: date };
+      if (t.sides) {
+        const l = f.elements[keys[0]].value.trim(), r = f.elements[keys[1]].value.trim(); if (!l && !r) continue;
+        row.value_left = parseVal(l); row.value_right = parseVal(r);
+        if ((l && row.value_left == null) || (r && row.value_right == null)) { bad.push(`${p.display_name} (${t.name})`); continue; }
+      } else {
+        const v = f.elements[keys[0]].value.trim(); if (!v) continue;
+        row.value = parseVal(v); if (row.value == null) { bad.push(`${p.display_name} (${t.name})`); continue; }
+      }
+      if (ex) row.id = ex.id;
+      await S.be.saveRow("test_results", row); n++;
+    }
+    await reloadPerf(); S.stats.loaded = false; render();
+    toast(bad.length ? `${n} gespeichert. Nicht lesbar: ${bad.join(", ")}` : n ? `${n} ${n === 1 ? "Wert" : "Werte"} gespeichert` : "Nichts geändert", bad.length ? "error" : undefined);
+  },
+  // Laptop: Zeiten-Tabelle speichern (ergänzt vorhandene Einträge der Athleten)
+  async timesMatrix(f) {
+    const date = f.dataset.date; let n = 0; const bad = [];
+    if (date > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    for (const p of trainees()) {
+      const ins = [...f.querySelectorAll(`input[name^="t_${p.id}_"]`)], dIn = f.elements[`d_${p.id}`];
+      if (!ins.length || !(ins.some(i => i.value.trim() !== i.defaultValue.trim()) || (dIn && dIn.value.trim() !== dIn.defaultValue.trim()))) continue;
+      const log = myLogs(p.id, date)[0] || null, spec = []; tempoItems(planDayFor(p.id, date)).forEach(it => spec.push(...runSpec(it)));
+      const base = log ? allRuns(log.runs) : spec.map(d => ({ d, t: null }));
+      const dist = dIn ? Math.round(Number(dIn.value.replace(",", ".").replace(/[^\d.]/g, ""))) : 0;
+      const runs = []; let err = false;
+      ins.forEach((inp, i) => {
+        const v = inp.value.trim(), d = dIn && dist ? dist : (base[i] && base[i].d) || dist;
+        if (!v) { if (base[i] && d) runs.push({ d, t: null }); return; }
+        const t = parseVal(v);
+        if (t == null || t <= 0 || t > 3600 || !(d >= 1 && d <= 50000)) { err = true; return; }
+        runs.push({ d, t: Math.round(t * 100) / 100 });
+      });
+      if (err) { bad.push(p.display_name); continue; }
+      if (!runs.some(r => r.t != null)) continue;
+      const row = { user_id: p.id, log_date: date, title: log ? log.title : (PlanFormat.formatRx((tempoItems(planDayFor(p.id, date))[0] || {}).details || [], (tempoItems(planDayFor(p.id, date))[0] || {}).text || "").title || "Tempoläufe"), runs, note: log ? log.note : "" };
+      if (log) row.id = log.id;
+      await S.be.saveRow("run_logs", row); n++;
+    }
+    await reloadLogs(); render();
+    toast(bad.length ? `${n} gespeichert. Bitte prüfen (Strecke in m, Zeit wie 14,2): ${bad.join(", ")}` : n ? `Zeiten für ${n} ${n === 1 ? "Person" : "Personen"} gespeichert` : "Nichts geändert", bad.length ? "error" : undefined);
+  },
   async times(f) {
     const runs = []; let bad = false;
     f.querySelectorAll("[data-run]").forEach(r => {
       const tv = r.querySelector("[name=t]").value.trim(), dv = r.querySelector("[name=d]").value.trim();
-      if (!tv) return;
-      const t = parseVal(tv), d = Math.round(Number(dv.replace(",", ".").replace(/[^\d.]/g, "")));
+      if (!tv && !dv) return;                       // ganz leere Zeile
+      const d = Math.round(Number(dv.replace(",", ".").replace(/[^\d.]/g, "")));
+      if (!tv) { if (d >= 1 && d <= 50000) runs.push({ d, t: null }); else bad = true; return; }   // Lauf noch offen: bleibt stehen
+      const t = parseVal(tv);
       if (t == null || t <= 0 || t > 3600 || !(d >= 1 && d <= 50000)) { bad = true; return; }
       runs.push({ d, t: Math.round(t * 100) / 100 });
     });
     if (bad) return toast("Bitte je Lauf die Strecke in Metern und eine Zeit wie 14,2 oder 1:05,3 eintragen.", "error");
-    if (!runs.length) return toast("Bitte mindestens eine Zeit eintragen.", "error");
+    const done = runs.filter(r => r.t != null).length;
+    if (!done) return toast("Bitte mindestens eine Zeit eintragen.", "error");
+    if (runs.length > 40) return toast("Mehr als 40 Läufe passen nicht in einen Eintrag.", "error");
     if (f.date.value > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    const other = myLogs(f.dataset.uid, f.date.value).find(l => l.id !== f.dataset.id);
+    if (other) return toast("Für diesen Tag gibt es schon Zeiten. Öffne den Eintrag über das Datum und ergänze ihn dort.", "error");
     const row = { user_id: f.dataset.uid, log_date: f.date.value, title: f.title.value.trim() || "Tempoläufe", runs, note: f.note.value.trim() };
     if (f.dataset.id) row.id = f.dataset.id;
-    await S.be.saveRow("run_logs", row); await reloadLogs(); closeSheet(); render(); toast("Zeiten gespeichert");
+    await S.be.saveRow("run_logs", row); await reloadLogs(); closeSheet(); render();
+    toast(done < runs.length ? `${done} von ${runs.length} Zeiten gespeichert – die übrigen Läufe bleiben offen` : "Zeiten gespeichert");
   },
   async diary(f) {
     const weights = []; let bad = false;
     f.querySelectorAll("[data-w]").forEach(r => {
       const name = r.querySelector("[name=wn]").value.trim(), kv = r.querySelector("[name=wk]").value.trim(), reps = r.querySelector("[name=wr]").value.trim();
-      if (!name || !kv) return;      // Zeilen ohne Gewicht (z. B. unberührte Vorschläge aus dem Plan) werden nicht gespeichert
-      const kg = parseVal(kv); if (kg == null || kg < 0 || kg > 1000) { bad = true; return; }
+      if (!name || (!kv && !reps)) return;      // ohne Gewicht und ohne Sätze (z. B. unberührter Vorschlag aus dem Plan): nicht speichern
+      const kg = kv ? parseVal(kv) : null; if (kv && (kg == null || kg < 0 || kg > 1000)) { bad = true; return; }
       weights.push({ name: name.slice(0, 60), kg, reps: reps.slice(0, 20) });
     });
     if (bad) return toast("Bitte das Gewicht als Zahl eintragen, z. B. 82,5.", "error");
@@ -2244,7 +2551,21 @@ async function reloadBoard() { try { S.fbBoard = await S.be.feedbackBoard(); } c
 const perfActions = {
   perfView(el) { S.perfView = el.dataset.v; render(); },
   statRange(el) { S.statRange = el.dataset.v; S.stats.loaded = false; render(); },
-  statSort(el) { S.statSort = el.dataset.v; render(); },
+  statSort(el) {
+    const k = el.dataset.v;
+    if (isWide() && S.statSort === k) { const col = OV_COLS.find(c => c[0] === k), def = col && col[3] === "text" ? "asc" : "desc"; S.statDir = (S.statDir || def) === "asc" ? "desc" : "asc"; }
+    else { S.statSort = k; S.statDir = null; }
+    render();
+  },
+  ovExport() { download(`trainingsbeteiligung_${stamp()}.csv`, ovCsv(), "text/csv;charset=utf-8"); },
+  enterCat(el) { S.enterCat = el.dataset.v; render(); },
+  enterSingle() { S.enterSingle = true; render(); },
+  enterMatrix() { S.enterSingle = false; render(); },
+  timesCol() {
+    if (hasDirtyForm()) return toast("Bitte zuerst speichern, dann eine Spalte hinzufügen.");
+    const cur = Math.max(1, document.querySelectorAll("form[data-form=timesMatrix] thead th").length - 3);
+    S.timesCols = Math.min(40, cur + 1); render();
+  },
   testOpen(el) { testSheet(el.dataset.uid, el.dataset.tid); },
   athleteOpen(el) { athleteSheet(el.dataset.id); },
   async resultDelete(el) {
@@ -2314,7 +2635,8 @@ const perfChanges = {
   calEnd(el) { delete el.dataset.auto; },
   async betaToggle(el) { await quiet(busy(null, async () => { S.settings = await S.be.updateSettings({ beta: el.checked }); render(); toast(el.checked ? "Beta-Schild an" : "Beta-Schild aus"); })); },
   enterTest(el) { S.enterTest = el.value; render(); },
-  enterDate(el) { S.enterDate = el.value || todayIso(); render(); },
+  enterDate(el) { if (hasDirtyForm() && !confirm("Eingetragene, noch nicht gespeicherte Werte gehen verloren. Trotzdem das Datum wechseln?")) { el.value = el.defaultValue; return; } S.enterDate = el.value || todayIso(); render(); },
+  timesDateWide(el) { if (hasDirtyForm() && !confirm("Eingetragene, noch nicht gespeicherte Zeiten gehen verloren. Trotzdem das Datum wechseln?")) { el.value = el.defaultValue; return; } S.timesDate = el.value && el.value <= todayIso() ? el.value : todayIso(); S.timesCols = 0; render(); },
   compEntry(el) {
     const o = el.selectedOptions[0], f = el.form; if (!o || !o.value) return;
     f.name.value = o.dataset.name; f.date.value = o.dataset.date;
@@ -2335,6 +2657,12 @@ const perfForms = {
     const t = testById(f.dataset.tid), row = { user_id: f.dataset.uid, test_id: t.id, test_date: f.date.value, note: f.note.value.trim() };
     if (t.sides) { row.value_left = parseVal(f.l.value); row.value_right = parseVal(f.r.value); if (row.value_left == null && row.value_right == null) return toast("Bitte mindestens ein Bein eintragen.", "error"); }
     else { row.value = parseVal(f.v.value); if (row.value == null) return toast("Bitte eine Zahl eintragen, z. B. 3,45.", "error"); }
+    const ex = S.results.find(r => r.user_id === row.user_id && r.test_id === t.id && r.test_date === row.test_date);
+    if (ex) {
+      if (!isStaff() && ex.entered_by !== S.me.id) return toast("Für diesen Tag hat der Trainer schon einen Wert eingetragen.", "error");
+      if (!await ask("Wert ersetzen?", `Für den ${fmtDay(row.test_date)} gibt es schon ${esc(fmtVal(ex.value, t.unit))}. Durch den neuen Wert ersetzen?`, "Ersetzen")) return testSheet(row.user_id, t.id);
+      row.id = ex.id;
+    }
     await S.be.saveRow("test_results", row); await reloadPerf(); render(); testSheet(row.user_id, t.id); toast("Gespeichert");
   },
   async bulkResults(f) {
@@ -2412,9 +2740,19 @@ const perfForms = {
 
 /* ───────────── Dialoge ───────────── */
 const dlg = $("#dlg");
-function sheet(html) { $("#dlg-body").innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function sheet(html) { $("#dlg-body").innerHTML = html; dlg.dataset.dirty = ""; if (!dlg.open) dlg.showModal(); }
+const markDirty = () => { dlg.dataset.dirty = "1"; };
+const sheetDirty = () => dlg.dataset.dirty === "1" && !!dlg.querySelector("form[data-form]");
+dlg.addEventListener("input", e => { if (e.target.closest("form[data-form]")) markDirty(); });
+dlg.addEventListener("change", e => { if (e.target.closest("form[data-form]") && !e.target.matches("[type=date]")) markDirty(); });
+// Esc bzw. Zurück-Geste auf Android: bei ungespeicherten Eingaben erst nachfragen
+dlg.addEventListener("cancel", e => { if (sheetDirty() && !confirm("Ungespeicherte Eingaben verwerfen?")) e.preventDefault(); });
 function closeSheet() { if (dlg.open) dlg.close(); const v = dlg.querySelector("video"); if (v) v.pause(); }
-dlg.addEventListener("click", e => { if (e.target === dlg) closeSheet(); });
+dlg.addEventListener("click", e => {
+  if (e.target !== dlg) return;
+  if (sheetDirty()) return toast("Noch nicht gespeichert – tippe auf „Speichern“ oder „Abbrechen“.");
+  closeSheet();
+});
 function ask(title, text, okLabel = "OK", danger = false) {
   return new Promise(res => {
     sheet(`<h3>${esc(title)}</h3><p>${text}</p><div class="btns">
@@ -2759,6 +3097,7 @@ const actions = {
   async logout() {
     closeSheet();
     if (S.be.kind === "demo") return actions.demoExit();
+    await pushForget();
     await S.be.signOut(); S.user = null; S.me = null; S.authMode = "login"; S.authMsg = null; render();
   },
   async approve(el) {
@@ -2865,7 +3204,7 @@ const actions = {
   }
 };
 
-Object.assign(actions, perfActions, logActions, {
+Object.assign(actions, perfActions, logActions, pushActions, {
   goTeam() { S.tab = "settings"; S.moreView = "team"; LS.set("la_tab", S.tab); render(); scrollTo(0, 0); },
   account() {
     const demo = S.be.kind === "demo";
@@ -2942,7 +3281,7 @@ const changes = {
     await quiet(busy(null, () => restoreBackup(data)));
   }
 };
-Object.assign(changes, perfChanges, logChanges);
+Object.assign(changes, perfChanges, logChanges, pushChanges);
 const inputs = {
   fbSimilar(el) { S.fbDraft = el.value; const box = document.getElementById("fb-board"); if (box) box.innerHTML = fbBoardHtml(); },
   exSearch(el) {
@@ -3148,6 +3487,59 @@ document.addEventListener("change", e => {
 });
 // Kommt die App aus dem Hintergrund zurück (am Handy oft nach Tagen), Daten neu laden –
 // sonst sieht man alte Pläne, Zuordnungen und Termine. Nicht, während ein Dialog offen ist.
+/* ───── Updates: neue App-Version erkennen ─────
+   version.json liegt neben der App. Steht dort eine andere Version als in VERSION, gibt es ein Update.
+   Kommt die App nach längerer Zeit aus dem Hintergrund und ist nichts ungespeichert, lädt sie sich still neu.
+   Sonst erscheint oben ein Hinweis mit den Neuerungen. Nach einem Update werden sie einmal angezeigt. */
+const UPD = { remote: null, hiddenAt: 0, checkedAt: 0 };
+async function checkUpdate() {
+  if (location.protocol === "file:") return;
+  UPD.checkedAt = Date.now();
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json(); if (!v || !v.version) return;
+    UPD.remote = v;
+    // Erster Start dieser Version: Neuerungen einmal zeigen (nicht bei der allerersten Nutzung)
+    const seen = LS.get("la_seen_version", null);
+    if (v.version === VERSION && seen !== VERSION) { if (seen) S.whatsNew = v.notes || []; LS.set("la_seen_version", VERSION); }
+    showUpdateBar();
+  } catch {}
+}
+// Nur den Hinweis oben austauschen – nicht die ganze Seite neu zeichnen (sonst gingen gerade getippte Eingaben verloren)
+function showUpdateBar() {
+  const main = document.querySelector("#app main"); if (!main) return;
+  const old = main.querySelector(":scope > .updbar"), html = updateBar();
+  if (old) old.outerHTML = html; else if (html) main.insertAdjacentHTML("afterbegin", html);
+}
+const updateReady = () => UPD.remote && UPD.remote.version !== VERSION && LS.get("la_update_tried", null) !== UPD.remote.version;
+const unsaved = () => hasDirtyForm() || (typeof sheetDirty === "function" && sheetDirty());
+async function doUpdate() {
+  if (UPD.remote) LS.set("la_update_tried", UPD.remote.version);   // nicht endlos neu laden, falls version.json und App einmal nicht zusammenpassen
+  try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch {}
+  location.reload();
+}
+function updateBar() {
+  const list = n => n && n.length ? `<ul class="updnotes">${n.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  if (updateReady()) return `<div class="card updbar"><div class="grow"><b>Neues Update verfügbar</b>${list(UPD.remote.notes)}</div>
+    <div class="btns"><button class="btn" data-act="updateNow">Jetzt aktualisieren</button><button class="btn ghost" data-act="updateLater">Später</button></div></div>`;
+  if (S.whatsNew && S.whatsNew.length) return `<div class="card updbar new"><div class="grow"><b>Neu in dieser Version</b>${list(S.whatsNew)}</div>
+    <div class="btns"><button class="btn ghost" data-act="whatsNewOk">OK</button></div></div>`;
+  return "";
+}
+Object.assign(actions, {
+  async updateNow() { if (unsaved() && !confirm("Nicht gespeicherte Eingaben gehen beim Aktualisieren verloren. Trotzdem jetzt aktualisieren?")) return; await doUpdate(); },
+  updateLater() { UPD.remote = null; showUpdateBar(); },
+  whatsNewOk() { S.whatsNew = null; showUpdateBar(); }
+});
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "hidden") { UPD.hiddenAt = Date.now(); return; }
+  const away = UPD.hiddenAt ? Date.now() - UPD.hiddenAt : 0;
+  if (Date.now() - UPD.checkedAt > 60000) await checkUpdate();
+  // Länger als 15 Minuten weg, nichts offen und nichts ungespeichert: still auf die neue Version wechseln
+  if (updateReady() && away > 15 * 60000 && !document.querySelector("dialog[open]") && !unsaved()) return doUpdate();
+});
+setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 30 * 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !S.user || !S.me || !S.me.approved) return;
   if (Date.now() - (S.loadedAt || 0) < 120000 || document.querySelector("dialog[open]") || hasDirtyForm()) return;
@@ -3173,7 +3565,21 @@ document.addEventListener("submit", e => {
 });
 
 /* ───────────── Start ───────────── */
+// Aus einer Benachrichtigung: …/?tab=termine&view=season öffnet gleich den passenden Bereich
+function tabFromUrl() {
+  const q = new URLSearchParams(location.search), t = q.get("tab"), v = q.get("view");
+  if (!t || !["start", "plan", "termine", "leistung", "settings"].includes(t)) return;
+  S.tab = t; LS.set("la_tab", t);
+  if (t === "termine") S.termView = v === "season" ? "season" : "training";
+  if (t === "settings" && ["team", "settings"].includes(v)) S.moreView = v;
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+navigator.serviceWorker?.addEventListener("message", e => {
+  if (!e.data || e.data.type !== "open" || !e.data.url) return;
+  try { const u = new URL(e.data.url, location.href); history.replaceState(null, "", u.pathname + u.search); tabFromUrl(); closeSheet(); refresh(); } catch {}
+});
 async function boot() {
+  tabFromUrl();
   applyPrefs();
   closeSheet();
   S.be = null; S.user = null; S.me = null; S.loadError = null;
@@ -3200,4 +3606,4 @@ async function boot() {
 }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-boot();
+boot().then(checkUpdate);
