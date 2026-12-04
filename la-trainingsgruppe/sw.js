@@ -1,6 +1,6 @@
 // Offline-Cache für die App-Hülle. Daten (Supabase) werden nie zwischengespeichert.
 // Immer zuerst frisch aus dem Netz, offline aus dem Cache. So gibt es nach einem Update nie alte Dateien.
-const CACHE = "la-team-20261204-3";
+const CACHE = "la-team-20261204-4";
 const CORE = ["./", "index.html", "app.js", "xlsx-plan.js", "plan-format.js", "config.js", "vendor/supabase-2.118.0.js", "manifest.webmanifest",
   "logo.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => {
@@ -13,7 +13,10 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Versionsabfrage nie zwischenspeichern (sonst sammelt sich pro Abfrage ein Eintrag im Cache an)
+  if (url.pathname.endsWith("/version.json")) return;
   const key = req.mode === "navigate" ? "index.html" : req;
   e.respondWith(fetch(req, { cache: "no-cache" })
     .then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(key, c)); } return r; })
