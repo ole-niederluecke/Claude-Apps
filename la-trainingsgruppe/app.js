@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "29.11.2026 · 1";
+const VERSION = "04.12.2026 · 1";
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
 const REQUIRED_SQL = 12;
 const APP_ID = "la-trainingsgruppe";
@@ -1171,7 +1171,7 @@ function viewAdminHelp() {
   <h4>Trainingsanmeldung</h4><p>Athleten können erst zu-/absagen, wenn die Woche geöffnet ist. Trainer sagen nicht zu, können aber „Ich bin nicht da“ eintragen. Wer als Trainer selbst trainiert, setzt in „Mein Konto“ den Haken „Ich trainiere selbst mit“.</p>
   <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Fehlt</i> (zugesagt, aber nicht erschienen). Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
   <h4>Testwerte</h4><p>Jeder trägt die eigenen Werte ein (Leistung → „Testwerte eintragen“). Korrigierst du einen Wert, gilt er als vom Trainer eingetragen und der Athlet kann ihn nicht mehr ändern. Soll ein Test nur vom Trainer eingetragen werden: Leistung → Normen → Test → „Wer trägt ein“.</p>
-  <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
+  <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Läufe ohne Zeit bleiben beim Speichern offen, man kann also nach jedem Lauf zwischenspeichern. Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gewichte vom letzten Mal lassen sich dort mit einem Tipp übernehmen. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
   <h4>Saisonpause und Ausfall</h4><p><b>Saisonpause:</b> Termine → „+ Saisonpause“ (von–bis). In der Zeit fällt jedes Training aus und nichts zählt in die Statistik. <b>Einzelnes Training:</b> Termin antippen → „Training fällt aus“. Absagen wegen <i>Urlaub</i> oder <i>Heimatbesuch</i> zählen nicht als Fehlen.</p>
   <h4>Alte Trainings</h4><p>Nach 14 Tagen bleiben von einem Training nur die Zahlen für die Statistik. Einzelne Absagen, Gründe und Freitext werden gelöscht.</p>
   <h4>Wettkämpfe melden</h4><p>Beim Anlegen eines Wettkampfs wählt der Trainer aus, wen er melden möchte. Nur diese Personen sehen ihn und sagen auf der Startseite zu oder ab. Teilnehmer und Antworten lassen sich danach jederzeit ändern.</p>
@@ -1773,6 +1773,9 @@ function fmtT(v) {
 }
 // Durchschnitte immer mit zwei Nachkommastellen
 const fmtT2 = v => { v = Number(v); if (!isFinite(v)) return "–"; if (v >= 60) { const m = Math.floor(v / 60), r = v - m * 60; return `${m}:${r.toFixed(2).padStart(5, "0").replace(".", ",")}`; } return v.toFixed(2).replace(".", ","); };
+// Alle Läufe eines Eintrags, auch noch offene (ohne Zeit) – fürs Bearbeiten
+const allRuns = runs => (Array.isArray(runs) ? runs : []).map(r => ({ d: Number(r && r.d) || 0, t: r && r.t != null && isFinite(Number(r.t)) && Number(r.t) > 0 ? Number(r.t) : null })).filter(r => r.d || r.t);
+const openRuns = runs => allRuns(runs).filter(r => r.t == null).length;
 const cleanRuns = runs => (Array.isArray(runs) ? runs : []).map(r => ({ d: Number(r && r.d) || 0, t: Number(r && r.t) })).filter(r => isFinite(r.t) && r.t > 0);
 function runsText(runs) {
   const rs = cleanRuns(runs); if (!rs.length) return "";
@@ -1807,7 +1810,7 @@ function dayTools(d, date) {
   const tempo = isTempoDay(d), mine = myLogs(S.me.id, date), btns = [];
   let sum = "";
   if (trainsP(S.me) && (tempo || mine.length)) {
-    sum = mine.map(r => `<div class="small mytimes"><b>Deine Zeiten</b> ${esc(runsText(r.runs))}</div>`).join("");
+    sum = mine.map(r => { const o = openRuns(r.runs); return `<div class="small mytimes"><b>Deine Zeiten</b> ${esc(runsText(r.runs))}${o ? ` <span class="muted">· noch ${o} offen</span>` : ""}</div>`; }).join("");
     btns.push(`<button class="btn sm ghost" data-act="timesOpen" data-date="${date}">${ICON.clock}${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button>`);
   }
   if (isStaff() && tempo) {
@@ -1828,10 +1831,16 @@ function timesSheet(date, id, uidFor) {
   const log = id ? S.runLogs.find(r => r.id === id) : myLogs(u, date)[0] || null;
   if (log) date = log.log_date;
   const d = planDay(date), tempo = tempoItems(d);
-  let rows = log ? cleanRuns(log.runs) : [];
+  let rows = log ? allRuns(log.runs) : [];
   let title = log ? log.title : "Tempoläufe";
+  const spec = []; tempo.forEach(it => spec.push(...runSpec(it)));
+  // Eigener Eintrag mit weniger Läufen als im Plan (z. B. vor diesem Update gespeichert): fehlende Läufe wieder anhängen
+  if (log && own && spec.length > rows.length) {
+    const have = {}; rows.forEach(r => have[r.d] = (have[r.d] || 0) + 1);
+    spec.forEach(m => { if (have[m]) have[m]--; else rows.push({ d: m, t: null }); });
+  }
   if (!log) {
-    tempo.forEach(it => runSpec(it).forEach(m => rows.push({ d: m, t: null })));
+    spec.forEach(m => rows.push({ d: m, t: null }));
     if (tempo[0]) title = PlanFormat.formatRx(tempo[0].details, tempo[0].text).title || title;
     if (!rows.length) rows = [{ d: null, t: null }, { d: null, t: null }, { d: null, t: null }];
   }
@@ -1839,12 +1848,12 @@ function timesSheet(date, id, uidFor) {
   sheet(`<h3>${log ? "Zeiten ändern" : "Zeiten eintragen"}</h3>
     <p class="small muted">${own ? "" : `<b>${esc((person(u) || {}).display_name || "?")}</b> · `}${planLine ? `Im Plan: ${esc(planLine)}` : "Trag Strecke und Zeit je Lauf ein."}</p>
     <form data-form="times" data-id="${esc(log ? log.id : "")}" data-uid="${esc(u)}">
-      <div class="two"><label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}"></label>
+      <div class="two"><label class="f"><span>Datum</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="timesDate"></label>
       <label class="f"><span>Was</span><input type="text" name="title" maxlength="120" value="${esc(title)}"></label></div>
       <div class="runs" id="runs">${rows.map(runRow).join("")}</div>
       <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="runAdd">+ Lauf</button></div>
       <label class="f" style="margin-top:12px"><span>Bemerkung <span class="muted">(freiwillig, sieht auch der Trainer)</span></span><input type="text" name="note" maxlength="300" value="${esc(log ? log.note : "")}" placeholder="z. B. Spikes, Gegenwind"></label>
-      <div class="hint">Zeiten wie 14,2 oder 1:05,3. Felder ohne Zeit werden nicht gespeichert. ${own ? "Deine Zeiten sehen nur du und die Trainer." : ""}</div>
+      <div class="hint">Zeiten wie 14,2 oder 1:05,3. Du kannst zwischendurch speichern: Läufe ohne Zeit bleiben offen stehen und du trägst sie später nach. Einen Lauf ganz streichen: X. ${own ? "Deine Zeiten sehen nur du und die Trainer." : ""}</div>
       <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
     ${log ? `<div class="btns"><button class="btn danger block" data-act="timesDelete" data-id="${esc(log.id)}">Eintrag löschen</button></div>` : ""}`);
 }
@@ -1929,50 +1938,73 @@ function viewTimes() {
 }
 
 /* ───── Trainingstagebuch (privat) ───── */
+// Dieselbe Übung erkennen, auch wenn sie einmal als Abkürzung und einmal ausgeschrieben dasteht (z. B. „Rum.Kh“ / „Rumänisches Kreuzheben“)
+function exKey(name) {
+  const k = norm(name); if (!k) return "";
+  const e = S.exercises.find(x => norm(x.name) === k || (x.abbreviation && norm(x.abbreviation) === k));
+  return e ? "ex:" + e.id : k;
+}
+const hasWeight = w => w && ((w.kg != null && w.kg !== "") || String(w.reps || "").trim());
 function lastWeight(name, before) {
-  const k = norm(name); if (!k) return null;
+  const k = exKey(name); if (!k) return null;
   for (const e of S.diary.filter(x => x.user_id === S.me.id && x.entry_date < before).sort((a, b) => b.entry_date.localeCompare(a.entry_date))) {
-    const w = (e.weights || []).find(x => norm(x.name) === k && x.kg != null && x.kg !== "");
-    if (w) return { kg: w.kg, reps: w.reps, date: e.entry_date };
+    const w = (e.weights || []).find(x => exKey(x.name) === k && hasWeight(x));
+    if (w) return { kg: w.kg == null || w.kg === "" ? null : w.kg, reps: w.reps || "", date: e.entry_date };
   }
   return null;
 }
-const weightHint = (name, before) => { const l = lastWeight(name, before); return l ? `zuletzt ${fmtNum(l.kg, "kg")} kg${l.reps ? " · " + l.reps : ""} am ${dm(l.date)}` : ""; };
+const weightHint = (name, before) => { const l = lastWeight(name, before); return l ? `zuletzt ${[l.kg != null && fmtNum(l.kg, "kg") + " kg", l.reps].filter(Boolean).join(" · ")} am ${dm(l.date)}` : ""; };
+// w.plan: Vorschlag aus dem Plan – Sätze nur als grauer Platzhalter, damit unberührte Vorschläge nicht gespeichert werden
 const weightRow = (w, date) => `<div class="wrow" data-w><input type="text" name="wn" maxlength="60" list="wnames" value="${esc(w.name || "")}" placeholder="Übung" aria-label="Übung" data-change="wName" data-date="${esc(date)}">
   <input type="text" inputmode="decimal" name="wk" value="${w.kg == null || w.kg === "" ? "" : esc(fmtNum(w.kg, "kg"))}" placeholder="kg" aria-label="Gewicht in kg">
-  <input type="text" name="wr" maxlength="20" value="${esc(w.reps || "")}" placeholder="3x5" aria-label="Sätze und Wiederholungen">
+  <input type="text" name="wr" maxlength="20" value="${w.plan ? "" : esc(w.reps || "")}" placeholder="${esc(w.plan && w.reps ? w.reps : "3x5")}" aria-label="Sätze und Wiederholungen">
   <button type="button" class="iconbtn" data-act="wRemove" aria-label="Zeile entfernen">${ICON.x}</button><span class="whint small muted">${esc(weightHint(w.name, date))}</span></div>`;
-function diarySheet(date) {
+// Übungen des Plantags (ohne Aufwärmen und Hinweiszeilen)
+function planExercises(d) {
+  return d ? d.items.filter(it => !itemKind(it.text) && !WARMUP_RE.test(it.text.trim())).slice(0, 20)
+    .map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return { name: rx.title || it.text, kg: null, reps: (rx.main || "").replace(/ × /g, "x").slice(0, 20), plan: true }; }) : [];
+}
+// Stand des offenen Tagebuch-Formulars (für den Wechsel des Datums)
+function diaryFormState(f) {
+  return { feeling: Number((f.querySelector("[name=feeling]:checked") || {}).value) || null, note: f.note.value,
+    weights: [...f.querySelectorAll("[data-w]")].map(r => ({ name: r.querySelector("[name=wn]").value, kg: r.querySelector("[name=wk]").value.trim() === "" ? null : parseVal(r.querySelector("[name=wk]").value), reps: r.querySelector("[name=wr]").value, ph: r.querySelector("[name=wr]").placeholder })) };
+}
+function diarySheet(date, carry) {
   date = date || todayIso();
-  const e = diaryOf(date), d = planDay(date), mine = myLogs(S.me.id, date);
-  let weights = e ? (e.weights || []) : [];
-  // Am Krafttag die Übungen aus dem Plan vorschlagen (ohne Aufwärmen)
-  if (!e && d && /kraft/i.test(d.title || "")) weights = d.items.filter(it => !itemKind(it.text) && !WARMUP_RE.test(it.text.trim())).slice(0, 14)
-    .map(it => { const rx = PlanFormat.formatRx(it.details, it.text); return { name: rx.title || it.text, kg: null, reps: (rx.main || "").replace(/ × /g, "x").slice(0, 20) }; });
+  const e = carry && carry.id ? S.diary.find(x => x.id === carry.id) : diaryOf(date), d = planDay(date), mine = myLogs(S.me.id, date);
+  let weights = carry ? carry.weights.map(w => { const plan = !w.reps && !!w.ph && w.ph !== "3x5"; return { name: w.name, kg: w.kg, reps: w.reps || (plan ? w.ph : ""), plan }; })
+    : e ? (e.weights || []) : (d && /kraft/i.test(d.title || "") ? planExercises(d) : []);
+  // „Gewichte vom letzten Mal“: für Übungen des Tages (oder schon eingetragene), zu denen es frühere Werte gibt
+  const cand = [...weights.map(w => w.name), ...planExercises(d).map(w => w.name)].filter(Boolean);
+  const seen = new Set(), prev = cand.filter(n => { const k = exKey(n); if (!k || seen.has(k)) return false; seen.add(k); return !!lastWeight(n, date); });
+  const fillable = prev.filter(n => { const w = weights.find(x => exKey(x.name) === exKey(n)); return !w || !hasWeight(Object.assign({}, w, w.plan ? { reps: "" } : {})); });
+  const feeling = carry ? carry.feeling : e && e.feeling || 0, note = carry ? carry.note : e ? e.note : "";
   const names = [...new Set([...S.diary.flatMap(x => (x.weights || []).map(w => w.name)), ...S.exercises.map(x => x.abbreviation || x.name)].filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
   sheet(`<h3>Tagebuch</h3><p class="small muted">${d && d.title ? `Im Plan: ${esc(d.title)} · ` : ""}Siehst nur du.</p>
     <form data-form="diary" data-id="${esc(e ? e.id : "")}">
       <label class="f"><span>Tag</span><input type="date" name="date" required value="${esc(date)}" max="${todayIso()}" data-change="diaryDate"></label>
       <div class="small" style="font-weight:600;margin-bottom:5px">Wie hast du dich gefühlt?</div>
-      <div class="seg" role="radiogroup" style="margin-bottom:4px">${[0, 1, 2, 3, 4, 5].map(v => `<label class="segopt"><input type="radio" name="feeling" value="${v || ""}" ${(e && e.feeling || 0) === v ? "checked" : ""}><span>${v || "–"}</span></label>`).join("")}</div>
+      <div class="seg" role="radiogroup" style="margin-bottom:4px">${[0, 1, 2, 3, 4, 5].map(v => `<label class="segopt"><input type="radio" name="feeling" value="${v || ""}" ${(feeling || 0) === v ? "checked" : ""}><span>${v || "–"}</span></label>`).join("")}</div>
       <div class="hint" style="margin-bottom:12px">1 = sehr schlecht · 3 = okay · 5 = sehr gut</div>
-      <label class="f"><span>Wie lief es?</span><textarea name="note" rows="3" maxlength="2000" placeholder="z. B. Starts gut, hinten raus müde">${esc(e ? e.note : "")}</textarea></label>
+      <label class="f"><span>Wie lief es?</span><textarea name="note" rows="3" maxlength="2000" placeholder="z. B. Starts gut, hinten raus müde">${esc(note)}</textarea></label>
       <div class="small" style="font-weight:600;margin-bottom:5px">Gewichte <span class="muted" style="font-weight:400">(freiwillig)</span></div>
+      ${fillable.length ? `<button type="button" class="btn sm prevbtn" data-act="wPrev" data-date="${esc(date)}" data-names="${esc(JSON.stringify(prev))}">${ICON.flip} Gewichte vom letzten Mal übernehmen (${fillable.length} ${fillable.length === 1 ? "Übung" : "Übungen"})</button>` : ""}
       <div id="weights">${weights.map(w => weightRow(w, date)).join("")}</div>
       <datalist id="wnames">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       <div class="btns" style="margin-top:6px"><button type="button" class="btn sm ghost" data-act="wAdd" data-date="${esc(date)}">+ Übung</button></div>
-      <div class="hint">Zeilen ohne Gewicht werden nicht gespeichert. Ohne Zusatzgewicht: 0 eintragen.</div>
+      <div class="hint">Gespeichert wird jede Übung mit Gewicht oder Sätzen. Ohne Zusatzgewicht reicht „3x8“. Leere Vorschläge aus dem Plan fallen weg.</div>
       ${trainsP(S.me) ? `<div class="diarytimes"><div class="small" style="font-weight:600">Zeiten <span class="muted" style="font-weight:400">(sieht auch der Trainer)</span></div>
-        ${mine.map(r => `<div class="small">${esc(runsText(r.runs))}</div>`).join("") || `<div class="small muted">Keine eingetragen.</div>`}
+        ${mine.map(r => `<div class="small">${esc(runsText(r.runs))}${openRuns(r.runs) ? ` <span class="muted">· noch ${openRuns(r.runs)} offen</span>` : ""}</div>`).join("") || `<div class="small muted">Keine eingetragen.</div>`}
         <button type="button" class="linkbtn small" data-act="timesOpen" data-date="${esc(date)}">${mine.length ? "Zeiten ändern" : "Zeiten eintragen"}</button></div>` : ""}
       <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>
     ${e ? `<div class="btns"><button class="btn danger block" data-act="diaryDelete" data-id="${esc(e.id)}">Eintrag löschen</button></div>` : ""}`);
+  if (carry) markDirty();
 }
 function viewDiary() {
   const list = S.diary.filter(e => e.user_id === S.me.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date));
   return `<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="diaryOpen" data-date="${todayIso()}">${diaryOf(todayIso()) ? "Eintrag von heute öffnen" : "+ Eintrag für heute"}</button></div>
     ${list.length ? `<div class="card flush">${list.slice(0, 120).map(e => { const ws = (e.weights || []).filter(w => w.name), t = myLogs(S.me.id, e.entry_date);
-      const meta = [e.note, ws.length && ws.slice(0, 3).map(w => `${w.name}${w.kg != null && w.kg !== "" ? " " + fmtNum(w.kg, "kg") + " kg" : ""}`).join(", ") + (ws.length > 3 ? " …" : ""), t.length && "Zeiten: " + t.map(r => runsText(r.runs)).join("; ")].filter(Boolean).join(" · ");
+      const meta = [e.note, ws.length && ws.slice(0, 3).map(w => `${w.name}${w.kg != null && w.kg !== "" ? " " + fmtNum(w.kg, "kg") + " kg" : w.reps ? " " + w.reps : ""}`).join(", ") + (ws.length > 3 ? " …" : ""), t.length && "Zeiten: " + t.map(r => runsText(r.runs)).join("; ")].filter(Boolean).join(" · ");
       return `<button class="row" data-act="diaryOpen" data-date="${esc(e.entry_date)}"><span class="grow"><span class="name">${fmtDay(e.entry_date)}${e.feeling ? ` <span class="chip feel f${e.feeling}">${FEEL[e.feeling]}</span>` : ""}</span>
         <span class="meta">${esc(meta) || "&nbsp;"}</span></span><span class="chev">${ICON.chev}</span></button>`; }).join("")}</div>`
       : `<div class="card muted">Noch keine Einträge. Du kannst auch im Trainingsplan beim jeweiligen Tag auf „Tagebuch“ tippen.</div>`}
@@ -2013,17 +2045,35 @@ const logActions = {
     if (rows.length >= 40) return toast("Mehr als 40 Läufe passen nicht in einen Eintrag.", "error");
     const last = rows[rows.length - 1];
     box.insertAdjacentHTML("beforeend", runRow({ d: last ? Number(last.querySelector("[name=d]").value) || null : null, t: null }));
-    box.lastElementChild.querySelector(last && last.querySelector("[name=d]").value ? "[name=t]" : "[name=d]").focus();
+    box.lastElementChild.querySelector(last && last.querySelector("[name=d]").value ? "[name=t]" : "[name=d]").focus(); markDirty();
   },
-  runRemove(el) { el.closest("[data-run]").remove(); },
+  runRemove(el) { el.closest("[data-run]").remove(); markDirty(); },
   async timesDelete(el) {
     const l = S.runLogs.find(r => r.id === el.dataset.id); if (!l) return;
     if (!await ask("Zeiten löschen?", `Der Eintrag vom ${fmtDay(l.log_date)} wird gelöscht.`, "Löschen", true)) return timesSheet(l.log_date, l.id, l.user_id);
     await quiet(busy(null, async () => { await S.be.removeRow("run_logs", l.id); await reloadLogs(); render(); toast("Gelöscht"); }));
   },
   diaryOpen(el) { diarySheet(el.dataset.date); },
-  wAdd(el) { const box = $("#weights"); if (box.children.length >= 40) return; box.insertAdjacentHTML("beforeend", weightRow({}, el.dataset.date)); box.lastElementChild.querySelector("[name=wn]").focus(); },
-  wRemove(el) { el.closest("[data-w]").remove(); },
+  wAdd(el) { const box = $("#weights"); if (box.children.length >= 40) return; box.insertAdjacentHTML("beforeend", weightRow({}, el.dataset.date)); box.lastElementChild.querySelector("[name=wn]").focus(); markDirty(); },
+  wRemove(el) { el.closest("[data-w]").remove(); markDirty(); },
+  wPrev(el) {
+    const date = el.dataset.date, names = JSON.parse(el.dataset.names || "[]"), box = $("#weights"); let n = 0;
+    const rows = [...box.querySelectorAll("[data-w]")];
+    for (const name of names) {
+      const last = lastWeight(name, date); if (!last) continue;
+      const row = rows.find(r => exKey(r.querySelector("[name=wn]").value) === exKey(name));
+      if (row) {
+        const kg = row.querySelector("[name=wk]"), rp = row.querySelector("[name=wr]");
+        if (kg.value.trim() || rp.value.trim()) continue;          // schon ausgefüllt: nicht überschreiben
+        if (last.kg != null) kg.value = fmtNum(last.kg, "kg"); rp.value = last.reps || "";
+        row.classList.add("prefilled"); n++;
+      } else if (box.children.length < 40) {
+        box.insertAdjacentHTML("beforeend", weightRow({ name, kg: last.kg, reps: last.reps }, date)); box.lastElementChild.classList.add("prefilled"); n++;
+      }
+    }
+    el.remove(); markDirty();
+    toast(n ? `${n} ${n === 1 ? "Übung" : "Übungen"} vom letzten Mal übernommen – anpassen, was sich geändert hat, dann speichern` : "Nichts zu übernehmen");
+  },
   async diaryDelete(el) {
     const e = S.diary.find(x => x.id === el.dataset.id); if (!e) return;
     if (!await ask("Eintrag löschen?", `Der Tagebuch-Eintrag vom ${fmtDay(e.entry_date)} wird gelöscht.`, "Löschen", true)) return diarySheet(e.entry_date);
@@ -2039,8 +2089,31 @@ const logChanges = {
     catch (e) { toast(deErr(e), "error"); }
     render();
   },
-  diaryDate(el) { if (el.value && el.value <= todayIso()) diarySheet(el.value); },
-  myTestsDate(el) { if (el.value && el.value <= todayIso()) myTestsSheet(el.value); },
+  // Datum im Tagebuch geändert: Gibt es dort schon einen Eintrag, diesen öffnen. Sonst das Eingetragene mitnehmen.
+  diaryDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const there = diaryOf(v);
+    if (there && there.id !== f.dataset.id) { if (sheetDirty() && !confirm("Für diesen Tag gibt es schon einen Eintrag. Ihn öffnen? Was du hier eingetragen hast, wird nicht gespeichert.")) { el.value = el.defaultValue; return; } return diarySheet(v); }
+    diarySheet(v, Object.assign(diaryFormState(f), { id: f.dataset.id || null }));
+  },
+  // Datum bei den Testwerten geändert: eingetippte Werte mitnehmen, wo am neuen Tag noch nichts steht
+  myTestsDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const typed = {}; f.querySelectorAll("input[type=text]:not(:disabled)").forEach(i => { if (i.value !== i.defaultValue) typed[i.name] = i.value; });
+    myTestsSheet(v);
+    let kept = 0, lost = 0;
+    Object.entries(typed).forEach(([k, val]) => { const i = document.querySelector(`#dlg form[data-form=myTests] [name="${k}"]`); if (i && !i.disabled && !i.value) { i.value = val; kept++; } else lost++; });
+    if (kept) markDirty();
+    if (lost) toast(`${lost} ${lost === 1 ? "Wert" : "Werte"} nicht übernommen – an diesem Tag steht dort schon etwas.`, "error");
+  },
+  // Datum bei den Zeiten geändert: gibt es dort schon einen Eintrag, diesen öffnen
+  timesDate(el) {
+    const f = el.form, v = el.value; if (!v || v > todayIso()) return;
+    const there = myLogs(f.dataset.uid, v).find(l => l.id !== f.dataset.id);
+    if (!there) return;
+    if (sheetDirty() && !confirm("Für diesen Tag gibt es schon Zeiten. Den Eintrag öffnen? Was du hier eingetragen hast, wird nicht gespeichert.")) { el.value = el.defaultValue; return; }
+    timesSheet(v, there.id, there.user_id);
+  },
   wName(el) { const h = el.closest("[data-w]").querySelector(".whint"); if (h) h.textContent = weightHint(el.value, el.dataset.date); }
 };
 const logForms = {
@@ -2048,24 +2121,31 @@ const logForms = {
     const runs = []; let bad = false;
     f.querySelectorAll("[data-run]").forEach(r => {
       const tv = r.querySelector("[name=t]").value.trim(), dv = r.querySelector("[name=d]").value.trim();
-      if (!tv) return;
-      const t = parseVal(tv), d = Math.round(Number(dv.replace(",", ".").replace(/[^\d.]/g, "")));
+      if (!tv && !dv) return;                       // ganz leere Zeile
+      const d = Math.round(Number(dv.replace(",", ".").replace(/[^\d.]/g, "")));
+      if (!tv) { if (d >= 1 && d <= 50000) runs.push({ d, t: null }); else bad = true; return; }   // Lauf noch offen: bleibt stehen
+      const t = parseVal(tv);
       if (t == null || t <= 0 || t > 3600 || !(d >= 1 && d <= 50000)) { bad = true; return; }
       runs.push({ d, t: Math.round(t * 100) / 100 });
     });
     if (bad) return toast("Bitte je Lauf die Strecke in Metern und eine Zeit wie 14,2 oder 1:05,3 eintragen.", "error");
-    if (!runs.length) return toast("Bitte mindestens eine Zeit eintragen.", "error");
+    const done = runs.filter(r => r.t != null).length;
+    if (!done) return toast("Bitte mindestens eine Zeit eintragen.", "error");
+    if (runs.length > 40) return toast("Mehr als 40 Läufe passen nicht in einen Eintrag.", "error");
     if (f.date.value > todayIso()) return toast("Das Datum liegt in der Zukunft.", "error");
+    const other = myLogs(f.dataset.uid, f.date.value).find(l => l.id !== f.dataset.id);
+    if (other) return toast("Für diesen Tag gibt es schon Zeiten. Öffne den Eintrag über das Datum und ergänze ihn dort.", "error");
     const row = { user_id: f.dataset.uid, log_date: f.date.value, title: f.title.value.trim() || "Tempoläufe", runs, note: f.note.value.trim() };
     if (f.dataset.id) row.id = f.dataset.id;
-    await S.be.saveRow("run_logs", row); await reloadLogs(); closeSheet(); render(); toast("Zeiten gespeichert");
+    await S.be.saveRow("run_logs", row); await reloadLogs(); closeSheet(); render();
+    toast(done < runs.length ? `${done} von ${runs.length} Zeiten gespeichert – die übrigen Läufe bleiben offen` : "Zeiten gespeichert");
   },
   async diary(f) {
     const weights = []; let bad = false;
     f.querySelectorAll("[data-w]").forEach(r => {
       const name = r.querySelector("[name=wn]").value.trim(), kv = r.querySelector("[name=wk]").value.trim(), reps = r.querySelector("[name=wr]").value.trim();
-      if (!name || !kv) return;      // Zeilen ohne Gewicht (z. B. unberührte Vorschläge aus dem Plan) werden nicht gespeichert
-      const kg = parseVal(kv); if (kg == null || kg < 0 || kg > 1000) { bad = true; return; }
+      if (!name || (!kv && !reps)) return;      // ohne Gewicht und ohne Sätze (z. B. unberührter Vorschlag aus dem Plan): nicht speichern
+      const kg = kv ? parseVal(kv) : null; if (kv && (kg == null || kg < 0 || kg > 1000)) { bad = true; return; }
       weights.push({ name: name.slice(0, 60), kg, reps: reps.slice(0, 20) });
     });
     if (bad) return toast("Bitte das Gewicht als Zahl eintragen, z. B. 82,5.", "error");
@@ -2335,6 +2415,12 @@ const perfForms = {
     const t = testById(f.dataset.tid), row = { user_id: f.dataset.uid, test_id: t.id, test_date: f.date.value, note: f.note.value.trim() };
     if (t.sides) { row.value_left = parseVal(f.l.value); row.value_right = parseVal(f.r.value); if (row.value_left == null && row.value_right == null) return toast("Bitte mindestens ein Bein eintragen.", "error"); }
     else { row.value = parseVal(f.v.value); if (row.value == null) return toast("Bitte eine Zahl eintragen, z. B. 3,45.", "error"); }
+    const ex = S.results.find(r => r.user_id === row.user_id && r.test_id === t.id && r.test_date === row.test_date);
+    if (ex) {
+      if (!isStaff() && ex.entered_by !== S.me.id) return toast("Für diesen Tag hat der Trainer schon einen Wert eingetragen.", "error");
+      if (!await ask("Wert ersetzen?", `Für den ${fmtDay(row.test_date)} gibt es schon ${esc(fmtVal(ex.value, t.unit))}. Durch den neuen Wert ersetzen?`, "Ersetzen")) return testSheet(row.user_id, t.id);
+      row.id = ex.id;
+    }
     await S.be.saveRow("test_results", row); await reloadPerf(); render(); testSheet(row.user_id, t.id); toast("Gespeichert");
   },
   async bulkResults(f) {
@@ -2412,9 +2498,19 @@ const perfForms = {
 
 /* ───────────── Dialoge ───────────── */
 const dlg = $("#dlg");
-function sheet(html) { $("#dlg-body").innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function sheet(html) { $("#dlg-body").innerHTML = html; dlg.dataset.dirty = ""; if (!dlg.open) dlg.showModal(); }
+const markDirty = () => { dlg.dataset.dirty = "1"; };
+const sheetDirty = () => dlg.dataset.dirty === "1" && !!dlg.querySelector("form[data-form]");
+dlg.addEventListener("input", e => { if (e.target.closest("form[data-form]")) markDirty(); });
+dlg.addEventListener("change", e => { if (e.target.closest("form[data-form]") && !e.target.matches("[type=date]")) markDirty(); });
+// Esc bzw. Zurück-Geste auf Android: bei ungespeicherten Eingaben erst nachfragen
+dlg.addEventListener("cancel", e => { if (sheetDirty() && !confirm("Ungespeicherte Eingaben verwerfen?")) e.preventDefault(); });
 function closeSheet() { if (dlg.open) dlg.close(); const v = dlg.querySelector("video"); if (v) v.pause(); }
-dlg.addEventListener("click", e => { if (e.target === dlg) closeSheet(); });
+dlg.addEventListener("click", e => {
+  if (e.target !== dlg) return;
+  if (sheetDirty()) return toast("Noch nicht gespeichert – tippe auf „Speichern“ oder „Abbrechen“.");
+  closeSheet();
+});
 function ask(title, text, okLabel = "OK", danger = false) {
   return new Promise(res => {
     sheet(`<h3>${esc(title)}</h3><p>${text}</p><div class="btns">
