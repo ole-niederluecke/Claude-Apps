@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "04.12.2026 · 2";
+const VERSION = "04.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
 const REQUIRED_SQL = 13;
 const APP_ID = "la-trainingsgruppe";
@@ -824,7 +824,7 @@ function render() {
   document.body.classList.remove("no-nav");
   const views = { start: viewStart, plan: viewPlan, termine: viewTermine, leistung: viewLeistung, settings: viewMore };
   if (!views[S.tab]) S.tab = "start";
-  app.innerHTML = demoBar() + viewTop() + `<main>${views[S.tab]()}</main>` + viewNav();
+  app.innerHTML = demoBar() + viewTop() + `<main>${updateBar()}${views[S.tab]()}</main>` + viewNav();
   render.lastTab = S.tab;
   if (sameTab) scrollTo(0, y);
   // Bei vielen Bereichen (seitlich wischbar) den gewählten ins Bild holen
@@ -3486,6 +3486,59 @@ document.addEventListener("change", e => {
 });
 // Kommt die App aus dem Hintergrund zurück (am Handy oft nach Tagen), Daten neu laden –
 // sonst sieht man alte Pläne, Zuordnungen und Termine. Nicht, während ein Dialog offen ist.
+/* ───── Updates: neue App-Version erkennen ─────
+   version.json liegt neben der App. Steht dort eine andere Version als in VERSION, gibt es ein Update.
+   Kommt die App nach längerer Zeit aus dem Hintergrund und ist nichts ungespeichert, lädt sie sich still neu.
+   Sonst erscheint oben ein Hinweis mit den Neuerungen. Nach einem Update werden sie einmal angezeigt. */
+const UPD = { remote: null, hiddenAt: 0, checkedAt: 0 };
+async function checkUpdate() {
+  if (location.protocol === "file:") return;
+  UPD.checkedAt = Date.now();
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json(); if (!v || !v.version) return;
+    UPD.remote = v;
+    // Erster Start dieser Version: Neuerungen einmal zeigen (nicht bei der allerersten Nutzung)
+    const seen = LS.get("la_seen_version", null);
+    if (v.version === VERSION && seen !== VERSION) { if (seen) S.whatsNew = v.notes || []; LS.set("la_seen_version", VERSION); }
+    showUpdateBar();
+  } catch {}
+}
+// Nur den Hinweis oben austauschen – nicht die ganze Seite neu zeichnen (sonst gingen gerade getippte Eingaben verloren)
+function showUpdateBar() {
+  const main = document.querySelector("#app main"); if (!main) return;
+  const old = main.querySelector(":scope > .updbar"), html = updateBar();
+  if (old) old.outerHTML = html; else if (html) main.insertAdjacentHTML("afterbegin", html);
+}
+const updateReady = () => UPD.remote && UPD.remote.version !== VERSION && LS.get("la_update_tried", null) !== UPD.remote.version;
+const unsaved = () => hasDirtyForm() || (typeof sheetDirty === "function" && sheetDirty());
+async function doUpdate() {
+  if (UPD.remote) LS.set("la_update_tried", UPD.remote.version);   // nicht endlos neu laden, falls version.json und App einmal nicht zusammenpassen
+  try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch {}
+  location.reload();
+}
+function updateBar() {
+  const list = n => n && n.length ? `<ul class="updnotes">${n.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  if (updateReady()) return `<div class="card updbar"><div class="grow"><b>Neues Update verfügbar</b>${list(UPD.remote.notes)}</div>
+    <div class="btns"><button class="btn" data-act="updateNow">Jetzt aktualisieren</button><button class="btn ghost" data-act="updateLater">Später</button></div></div>`;
+  if (S.whatsNew && S.whatsNew.length) return `<div class="card updbar new"><div class="grow"><b>Neu in dieser Version</b>${list(S.whatsNew)}</div>
+    <div class="btns"><button class="btn ghost" data-act="whatsNewOk">OK</button></div></div>`;
+  return "";
+}
+Object.assign(actions, {
+  async updateNow() { if (unsaved() && !confirm("Nicht gespeicherte Eingaben gehen beim Aktualisieren verloren. Trotzdem jetzt aktualisieren?")) return; await doUpdate(); },
+  updateLater() { UPD.remote = null; showUpdateBar(); },
+  whatsNewOk() { S.whatsNew = null; showUpdateBar(); }
+});
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "hidden") { UPD.hiddenAt = Date.now(); return; }
+  const away = UPD.hiddenAt ? Date.now() - UPD.hiddenAt : 0;
+  if (Date.now() - UPD.checkedAt > 60000) await checkUpdate();
+  // Länger als 15 Minuten weg, nichts offen und nichts ungespeichert: still auf die neue Version wechseln
+  if (updateReady() && away > 15 * 60000 && !document.querySelector("dialog[open]") && !unsaved()) return doUpdate();
+});
+setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 30 * 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !S.user || !S.me || !S.me.approved) return;
   if (Date.now() - (S.loadedAt || 0) < 120000 || document.querySelector("dialog[open]") || hasDirtyForm()) return;
@@ -3552,4 +3605,4 @@ async function boot() {
 }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-boot();
+boot().then(checkUpdate);

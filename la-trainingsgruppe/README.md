@@ -26,6 +26,7 @@ App für die Leichtathletik-Trainingsgruppe des Leichtathletik-Teams DSHS Köln.
 | `index.html` | Seitengerüst und Gestaltung |
 | `app.js` | App-Logik (Ansichten, Rechte in der Oberfläche, Supabase- und Demo-Anbindung) |
 | `xlsx-plan.js` | Liest Excel-Dateien und erkennt die Struktur des Wochenplans |
+| `version.json` | Aktuelle Version und 2–4 Stichpunkte, was neu ist. Bei jedem Update `version` gleich `VERSION` in `app.js` setzen: Die App zeigt dann „Neues Update verfügbar“ mit den Stichpunkten |
 | `config.js` | Verbindung zum Supabase-Projekt (URL und öffentlicher Schlüssel) |
 | `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v13.sql`) | Datenbank: Tabellen, Rechte-Regeln, Funktionen – einmal komplett ausführen, auch bei jedem Update |
 | `supabase/0X_….sql` | dasselbe nach Themen aufgeteilt (Quelle für `alles_in_einem_vNN.sql`) |
