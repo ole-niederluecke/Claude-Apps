@@ -1,10 +1,10 @@
-# Öl WG Darts Bridge (Mac)
+# Bierathleten Darts-Brücke (Mac)
 
-Die Brücke verbindet **Autodarts Desktop** mit dem **Öl WG Darts Trainer**. Sie läuft auf dem Mac, an dem die Kameras hängen:
+Die Brücke verbindet **Autodarts Desktop** mit dem **Bierathleten Darts Trainer**. Sie läuft auf dem Mac, an dem die Kameras hängen:
 
 - Sie liest die Darts, die Autodarts erkennt, vom Board Manager (`http://localhost:3180`).
 - Sie stellt die App im WLAN bereit: auf dem Mac unter `http://localhost:8080`, auf dem Handy unter `http://<IP des Macs>:8080`.
-- Sie speichert Spieler, Spiele und Turniere in einer Datei auf dem Mac, damit Mac und Handy dieselben Daten sehen. Jeden Tag legt sie außerdem eine Sicherungskopie an.
+- Du meldest dich dort mit deinem normalen Konto an. Spiele landen wie immer online und sind auf allen Geräten da.
 
 ## Einmalig einrichten
 
@@ -32,4 +32,4 @@ Das Terminal-Fenster muss offen bleiben, solange ihr spielt.
 - **Handy findet die App nicht:** Handy und Mac müssen im selben WLAN sein. Prüfe außerdem in den Mac-Einstellungen unter Netzwerk → Firewall, dass Python Verbindungen annehmen darf.
 - **Port belegt:** In einem Terminal `python3 oelwg_bridge.py --port 8081` starten.
 
-Ein Hinweis: Die App unter der Brücken-Adresse hat ihre eigenen Daten auf dem Mac. Die Daten aus der GitHub-Version holst du über Einstellungen → „Backup speichern“ dort und „Backup laden“ hier.
+Ein Hinweis: Über die Brücken-Adresse (http) gehen keine Push-Benachrichtigungen. Die schaltest du in der normalen App ein. Anmelden musst du dich unter der Brücken-Adresse einmal extra, weil der Browser sie als eigene Seite behandelt.

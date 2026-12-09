@@ -1,5 +1,5 @@
 #!/bin/bash
-# Doppelklick startet die Öl WG Darts Bridge im Terminal.
+# Doppelklick startet die Bierathleten Darts-Brücke im Terminal.
 cd "$(dirname "$0")"
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Python 3 fehlt. macOS bietet gleich an, die Befehlszeilentools zu installieren."

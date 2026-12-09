@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Öl WG Darts Trainer</title>
+<title>Bierathleten Darts Trainer</title>
 <meta name="theme-color" content="#E7ECE8">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Öl WG Darts">
+<meta name="apple-mobile-web-app-title" content="Bierathleten">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "04.12.2026 16:14";</script>
+<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "09.12.2026 17:55";
+window.BIERDARTS_CONFIG = {"url": "https://vmehppxzmkfhzcjicuqe.supabase.co", "key": "sb_publishable_WLStS8r_kHcTw8ke4-yFlg_6uSLMVV_", "pushKey": "BBCI1IZBVoaJ8utWYQEusjjjVAGCxD9nxJH9Io5iijuQQFhFI6dDANO-xEcLaw6PL1SJ7td2P8VmCbYCtKOD3pk"};</script>
+<script src="vendor/supabase-2.118.0.js"></script>
 <style>
 :root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overscroll-behavior:none}
@@ -236,7 +238,7 @@ input{font:inherit;color:var(--fg)}
 
 /* Tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
-.tabs-in{display:grid;grid-template-columns:repeat(4,1fr);max-width:780px;margin:0 auto}
+.tabs-in{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;max-width:780px;margin:0 auto}
 .tab{height:var(--nav-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--muted)}
 .tab svg{width:22px;height:22px}
 .tab.on{color:var(--red)}
@@ -288,6 +290,26 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .tbl tr.me td{background:var(--surface-2);font-weight:600}
 .champ{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--r);background:var(--gold-soft);color:var(--fg);border:1px solid var(--gold)}
 .champ b{font-family:var(--display);font-size:26px}
+.lbl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.lbl .field{font-weight:400;color:var(--fg)}
+.pill.warn{color:var(--gold);background:var(--gold-soft);border-color:transparent}
+.seg.sm button{min-height:32px;font-size:13px;padding:4px 8px}
+.tab{position:relative}
+.tdot{position:absolute;top:6px;right:calc(50% - 16px);width:9px;height:9px;border-radius:50%;background:var(--red);border:2px solid var(--surface)}
+.advbanner{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:var(--r);border:1px solid var(--red);background:var(--red-soft);color:var(--fg)}
+.advbanner .small{display:block;color:var(--muted)}
+.adv-num{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--red);color:#fff;font-family:var(--display);font-weight:700;font-size:22px;flex:none}
+.doors{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.door{aspect-ratio:1/1.05;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
+.door .dn{font-family:var(--display);font-weight:700;font-size:28px;line-height:1}
+.door .ds{font-size:11px;color:var(--muted)}
+.door.open{background:var(--surface-2)}
+.door.today{background:var(--red);border-color:var(--red);color:#fff}
+.door.today .ds{color:#fff}
+.door.done{background:var(--green-soft, var(--surface-2));border-color:var(--green)}
+.door.done .ds{color:var(--green);font-weight:600}
+.door.locked{opacity:.45}
+@media (min-width:560px){ .doors{grid-template-columns:repeat(6,1fr)} }
 .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
 .pill.live{background:var(--green-soft);border-color:var(--green);color:var(--green)}
 .pill.done{background:var(--gold-soft);border-color:var(--gold);color:var(--gold)}
@@ -365,6 +387,30 @@ button.pc{cursor:pointer}
 /* player cards are always shown whole; the keypad takes what is left */
 .game .board:has(.pcs){flex:0 0 auto}
 /* Cricket: the tally scrolls if needed, the input always stays whole */
+.cwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.ctab2{width:100%;border-collapse:separate;border-spacing:0}
+.ctab2 th,.ctab2 td{text-align:center;padding:5px 2px;border-top:1px solid var(--line)}
+.ctab2 thead th{border-top:0;font-family:var(--display);font-weight:700;font-size:19px;padding:6px 2px;background:var(--surface-2)}
+.ctab2 .cp{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding:5px 8px;width:96px;min-width:96px;max-width:118px;border-right:1px solid var(--line)}
+.ctab2 thead .cp{background:var(--surface-2);font-family:inherit;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ctab2 .cp .ph{display:block;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctab2 .cp .pp{display:inline-block;font-family:var(--display);font-size:26px;font-weight:700;line-height:1.05;margin-right:6px}
+.ctab2 .cp .pm{display:block;font-size:11px;color:var(--muted);white-space:nowrap}
+.ctab2.n5 .cp .pp,.ctab2.n6 .cp .pp{font-size:21px}
+.ctab2.n5 .mk,.ctab2.n6 .mk{width:24px;height:24px}
+.ctab2 tr.on .cp,.ctab2 tr.on td{background:var(--red-soft)}
+.ctab2 tr.on .cp{box-shadow:inset 4px 0 0 var(--red)}
+.ctab2 tr.fin{opacity:.55}
+.ctab2 .dead{opacity:.3}
+.ctab2 thead .dead{text-decoration:line-through}
+.ctab2 td{min-width:34px}
+.ctab2 .mk{width:28px;height:28px}
+.ctab2 .cp[data-act]{cursor:pointer}
+@media (max-width:360px){ .ctab2 .cp{width:80px;min-width:80px;padding:4px 6px} .ctab2 td,.ctab2 thead th{min-width:28px;padding-left:1px;padding-right:1px} .ctab2 .mk{width:24px;height:24px} .ctab2 thead th{font-size:17px} }
+@media (max-height:700px){ .ctab2 th,.ctab2 td{padding:3px 2px} .ctab2 .mk{width:24px;height:24px} .ctab2 .cp .pp{font-size:22px} }
+.game:has(.board .ctab2) .board{flex:1 1 0;min-height:0}
+.game:has(.board .ctab2) .pad{flex:0 0 auto}
+.game:has(.board .ctab2) .pad .dkeys{flex:none}
 .game:has(.board .ctab) .board{flex:1 1 0;min-height:0}
 .game:has(.board .ctab) .pad{flex:0 0 auto}
 .game:has(.board .ctab) .pad .dkeys{flex:none}
@@ -529,7 +575,7 @@ function checkout(rem, darts, out){
 }
 
 /* ================= State ================= */
-const LS_DATA = "oche.data.v1", LS_GAME = "oche.game.v1", LS_PREFS = "oche.prefs.v1";
+const LS_DATA = window.BIERDARTS_CONFIG ? "bd.data.v1" : "oche.data.v1", LS_GAME = "oche.game.v1", LS_PREFS = "oche.prefs.v1";
 let S = lsGet(LS_DATA) || {players:[], history:[], tournaments:[]};
 S.players ||= []; S.history ||= []; S.tournaments ||= [];
 let G = lsGet(LS_GAME);
@@ -541,13 +587,14 @@ let UI = {view: "play", mode: null, setup: {}, sel: prefs.sel || [], kp: "", mul
 
 const players = () => S.players.filter(p => !p.deleted).sort((a,b) => a.createdAt - b.createdAt);
 const pname = id => S.players.find(p => p.id === id)?.name ?? "Unbekannt";
-const liveHistory = () => S.history.filter(h => !h.deleted && h.res && MODES[h.mode]).sort((a,b) => b.date - a.date);
+/* advent attempts have their own ranking and stay out of the normal statistics */
+const liveHistory = () => S.history.filter(h => !h.deleted && h.res && MODES[h.mode] && !h.advent).sort((a,b) => b.date - a.date);
 
 /* ================= Sync (account storage via db, local fallback) ================= */
 /* Standalone build (own web address, installable): data lives on the device only */
 const STANDALONE = !!window.OELWG_STANDALONE;
 const Sync = {db:null, uid:null, status: STANDALONE ? "device" : "local", dirty:new Set(), timer:null, busy:false};
-const SYNC_TEXT = {bridge:"Auf dem Mac gespeichert (Darts-Brücke)", device:"Auf diesem Gerät gespeichert", local:"Nur auf diesem Gerät", loading:"Lädt …", saving:"Speichert …", ok:"In deinem Konto gespeichert", offline:"Nicht verbunden, speichert später", full:"Speicher voll"};
+const SYNC_TEXT = {bridge:"Auf dem Mac gespeichert (Darts-Brücke)", device:"Auf diesem Gerät gespeichert", local:"Nur auf diesem Gerät", loading:"Lädt …", saving:"Speichert …", ok: window.BIERDARTS_CONFIG ? "Online gespeichert, auf allen Geräten da" : "In deinem Konto gespeichert", offline:"Nicht verbunden, speichert später", full:"Speicher voll"};
 function syncHTML(){ const c = Sync.status === "ok" ? "ok" : (Sync.status === "offline" || Sync.status === "full") ? "warn" : ""; return `<div id="sync" class="sync ${c}">${SYNC_TEXT[Sync.status]}${Sync.status === "offline" && Sync.lastError ? " · Grund: " + esc(Sync.lastError) : ""}</div>`; }
 const syncCls = () => Sync.status === "ok" || Sync.status === "device" || Sync.status === "bridge" ? "ok" : (Sync.status === "offline" || Sync.status === "full") ? "warn" : "";
 function setSync(s){ Sync.status = s; const el = $("#sync"); if (el) el.outerHTML = syncHTML(); const d = $("#syncdot"); if (d) d.className = "dot " + syncCls(); }
@@ -556,7 +603,7 @@ function save(keys){
   if (keys) [].concat(keys).forEach(k => Sync.dirty.add(k));
   schedulePush();
 }
-function schedulePush(){ if (!Sync.db && !window.OELWG_BRIDGE) return; clearTimeout(Sync.timer); Sync.timer = setTimeout(() => window.OELWG_BRIDGE ? bridgePush() : pushRemote(), 700); }
+function schedulePush(){ if (ONLINE) { clearTimeout(Sync.timer); Sync.timer = setTimeout(onPush, 600); return; } if (!Sync.db && !window.OELWG_BRIDGE) return; clearTimeout(Sync.timer); Sync.timer = setTimeout(() => window.OELWG_BRIDGE ? bridgePush() : pushRemote(), 700); }
 async function pushRemote(){
   if (!Sync.db || !Sync.dirty.size) return;
   if (Sync.busy) { schedulePush(); return; }
@@ -614,6 +661,7 @@ async function pullRemote(){
   } catch (e) { setSync("offline"); }
 }
 async function initSync(){
+  if (ONLINE) { if (window.OELWG_BRIDGE) camStart(); return; }
   if (window.OELWG_BRIDGE) { await bridgePull(); camStart(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !Sync.busy) bridgePull(); }); return; }
   if (STANDALONE) { try { await navigator.storage?.persist?.(); } catch (e) {} return; }
   try {
@@ -646,6 +694,7 @@ const MODES = {
   shanghai: {name:"Shanghai", group:"train", desc:"Jede Runde eine Zahl. Single, Double und Triple in einer Aufnahme gewinnt sofort.", min:1, max:8},
   score:    {name:"Score-Training", group:"train", desc:"Feste Zahl an Aufnahmen auf die 20. Zeigt deinen echten Schnitt.", min:1, max:8},
   c121:     {name:"Checkout 121", group:"train", desc:"121 in 9 Darts auschecken. Geschafft heißt: nächstes Ziel 122.", min:1, max:8},
+  hits:     {name:"Treffer-Challenge", group:"advent", desc:"", min:1, max:8},
   halveit:  {name:"Halve-It", group:"train", desc:"Neun Ziele von der 15 bis zum Bull. Wer ein Ziel komplett verfehlt, verliert die Hälfte seiner Punkte.", min:1, max:8},
 };
 const RULES = {
@@ -678,6 +727,7 @@ const RULES = {
   c121: `<p>Du hast <b>9 Darts</b> (drei Aufnahmen), um 121 Punkte nach den Double-Out-Regeln auszuchecken.</p>
     <ul><li><b>Geschafft:</b> Das nächste Ziel ist um eins höher (122, 123 …).</li><li><b>Nicht geschafft:</b> Du versuchst dieselbe Zahl noch einmal.</li><li>Ein Bust (überworfen, Rest 1, kein Doppel am Ende) zählt als verbrauchte Aufnahme, der Rest bleibt stehen.</li><li>Nach der eingestellten Zahl an Versuchen ist Schluss.</li></ul>
     <h4>Tipp</h4><p>Die App zeigt zu jedem Rest einen Checkout-Weg. Wer 121 noch zu schwer findet, startet mit 61 oder 81.</p>`,
+  hits: `<p>Eine Challenge aus dem Adventskalender: Pro Aufnahme wirfst du drei Darts auf das angegebene Ziel und tippst danach an, wie viele getroffen haben (0 bis 3). Nach der letzten Aufnahme zählt die Summe der Treffer.</p>`,
   halveit: `<p>Jeder startet mit <b>40 Punkten</b>. Es gibt neun Runden mit je einem festen Ziel: <b>15, 16, beliebiges Doppel, 17, 18, beliebiges Triple, 19, 20, Bull</b>.</p>
     <ul><li>Pro Runde wirfst du drei Darts. Es zählen nur Treffer auf das aktuelle Ziel, und zwar mit ihrem vollen Wert. Ein T17 bringt in der 17er-Runde also 51 Punkte, ein D8 in der Doppel-Runde 16.</li><li>Beim Bull zählt das äußere Bull 25 und das innere 50.</li><li>Triffst du das Ziel mit keinem der drei Darts, wird dein Punktestand <b>halbiert</b> (abgerundet).</li></ul>
     <h4>Eingabe</h4><p>Nach jeder Aufnahme trägst du die Punkte ein, die auf dem Ziel gelandet sind. 0 heißt: halbieren.</p>
@@ -687,6 +737,7 @@ const RANKS_OPT = {k:"ranks", label:"Platzierungen", type:"seg", vals:[["no","Ne
 const DEFAULTS = {
   x01:{start:501, outRule:"double", inRule:"straight", legs:1, sets:1, input:"visit", dblTrack:"yes", ranks:"no", startMode:"bull"},
   halveit:{startMode:"bull"},
+  hits:{target:"bull50", rounds:10, startMode:"order"},
   cricket:{variant:"standard", rounds:0, ranks:"no", startMode:"bull"},
   atc:{variant:"single", bull:"yes", ranks:"no", startMode:"bull"},
   bobs27:{startMode:"bull"},
@@ -707,6 +758,7 @@ const OPTS = {
     RANKS_OPT,
   ],
   halveit:[],
+  hits:[],
   cricket:[
     {k:"variant", label:"Variante", type:"seg", vals:[["standard","Standard"],["cutthroat","Cut-Throat"]]},
     {k:"rounds", label:"Rundenlimit", type:"seg", vals:[[0,"Ohne"],[15,"15"],[20,"20"],[25,"25"]]},
@@ -758,7 +810,13 @@ function act(fn){
   const snap = JSON.stringify(G);
   G.undo = u; G.undo.push(snap); if (G.undo.length > 120) G.undo.shift();
   fn();
+  capCheck();
   persistGame(); render();
+}
+/* advent checkout challenges end after a fixed number of darts */
+function capCheck(){
+  const cap = G && !G.finished && G.settings.maxDarts;
+  if (cap && G.mode === "x01" && !G.visit.length && G.p.every(p => p.st.darts >= cap)) { toast(`${cap} Darts geworfen, Versuch beendet`); finishGame(); }
 }
 function undo(){
   if (!G || !G.undo.length) return;
@@ -767,7 +825,8 @@ function undo(){
   G = JSON.parse(s); G.undo = u;
   if (wasFinished) {
     const h = S.history.find(x => x.id === recId);
-    if (h) { for (const k of Object.keys(h)) if (k !== "id" && k !== "date") delete h[k]; h.deleted = true; h.updatedAt = Date.now(); save(monthKey(h.date)); }
+    if (h && h.advent) { delete h.res; delete h.rank; delete h.winner; h.res = null; h.aborted = true; h.updatedAt = Date.now(); save(); }
+    else if (h) { for (const k of Object.keys(h)) if (k !== "id" && k !== "date") delete h[k]; h.deleted = true; h.updatedAt = Date.now(); save(monthKey(h.date)); }
     if (tPrev && tid) { const i = S.tournaments.findIndex(t => t.id === tid); if (i >= 0) { S.tournaments[i] = JSON.parse(tPrev); S.tournaments[i].updatedAt = Date.now(); save("main"); } }
     UI.modal = null; keepAwake(true);
   }
@@ -794,7 +853,7 @@ function finishGame(){
   const order = E.ranking(G);
   G.order = order; G.winner = order[0];
   G.finished = true; G.endedAt = Date.now();
-  const rec = {id: uid(), mode: G.mode, date: G.endedAt, updatedAt: G.endedAt, settings: G.settings, pids: G.pids, names: G.names,
+  const rec = {id: G.advent?.rec || uid(), mode: G.mode, date: G.endedAt, updatedAt: G.endedAt, settings: G.settings, pids: G.pids, names: G.names,
     winner: G.pids[order[0]], rank: {}, res: {}};
   order.forEach((i, k) => rec.rank[G.pids[i]] = k + 1);
   G.pids.forEach((id, i) => { rec.res[id] = E.result(G, i); const c = G.p[i].cam; if (c) rec.res[id].cam = {...c, pts: c.pts.slice(-150)}; });
@@ -804,7 +863,10 @@ function finishGame(){
     const w = G.wg, reasons = [w.bull && "Finish übers Bull", w.big && "100+ Finish", w.over200 && "Gegner über 200 Rest", w.tons && "3+ Aufnahmen mit 100+ im Leg"].filter(Boolean);
     G.wgResult = rec.wg = {pid: G.pids[w.winner], strokes: 1 + reasons.length, reasons};
   }
-  S.history.push(rec); G.recId = rec.id;
+  if (G.advent) { const {rec: _r, ...a} = G.advent; rec.advent = a; }
+  const ix = S.history.findIndex(h => h.id === rec.id);
+  if (ix >= 0) S.history[ix] = rec; else S.history.push(rec);
+  G.recId = rec.id;
   endFx();
   save(monthKey(rec.date));
   if (G.tournament) applyTournamentResult();
@@ -922,6 +984,25 @@ function atcDart(hit){
   G.visit.push(hit ? "✓" : "–"); p.darts++;
   if (hit) { p.idx++; p.hits++; if (p.idx >= T.length) { if (playerFinished(G.cur)) return; G.visit = []; advance(); return; } }
   if (G.visit.length >= 3) { G.visit = []; advance(); }
+}
+
+/* ---------- Treffer-Challenge (advent) ---------- */
+const HIT_T = {
+  bull50: {name: "Bullseyes", short: "Bullseye (50)", test: (n, m) => n === 25 && m === 2},
+  bull:   {name: "Bull-Treffer", short: "Bull (25 oder 50)", test: n => n === 25},
+  t20:    {name: "T20-Treffer", short: "T20", test: (n, m) => n === 20 && m === 3},
+  t19:    {name: "T19-Treffer", short: "T19", test: (n, m) => n === 19 && m === 3},
+  d16:    {name: "D16-Treffer", short: "D16", test: (n, m) => n === 16 && m === 2},
+  d20:    {name: "D20-Treffer", short: "D20", test: (n, m) => n === 20 && m === 2},
+  dany:   {name: "Doppel-Treffer", short: "ein Doppel (auch Bull)", test: (n, m) => n > 0 && m === 2},
+  tany:   {name: "Triple-Treffer", short: "ein Triple", test: (n, m) => n > 0 && m === 3},
+  s20:    {name: "20er-Treffer", short: "die 20 (egal welcher Ring)", test: n => n === 20},
+};
+function hitsVisit(h){
+  const p = G.p[G.cur];
+  p.hits += h; p.visits++; p.darts += 3; p.hist.push(h);
+  if (p.visits >= G.settings.rounds) p.done = true;
+  if (!advance()) finishGame();
 }
 
 /* ---------- Bob's 27 ---------- */
@@ -1056,21 +1137,41 @@ const ENGINES = {
     pad(G){ return G.settings.input === "darts" ? dartPad(false) : visitPad(); },
     switchable: G => G.settings.inRule !== "double",
     ranking(G){ return rankRest((a, b) => (b.sets - a.sets) || (b.legs - a.legs) || (a.rem - b.rem)); },
-    result(G, i){ const p = G.p[i]; return {...p.st, sets: p.sets, vf: p.vf || {}}; },
+    result(G, i){ const p = G.p[i]; return {...p.st, sets: p.sets, rem: p.rem, vf: p.vf || {}}; },
     cols: G => [G.settings.sets > 1 ? "Sets" : "Legs", "Ø", "First 9", "CO%", "Höchstes CO"],
     row: (G, i) => { const p = G.p[i]; return [G.settings.sets > 1 ? p.sets : p.st.legsWon, fmt1(p.st.darts ? p.st.pts / p.st.darts * 3 : 0), fmt1(p.st.f9d ? p.st.f9p / p.st.f9d * 3 : 0), p.st.dbl ? pct(p.st.legsWon, p.st.dbl) : "–", p.st.hiCo || "–"]; },
+  },
+  hits: {
+    peek: (G, i) => G.p[i].hits,
+    init(G){ G.p = G.pids.map(() => ({hits: 0, visits: 0, darts: 0, hist: [], done: false})); },
+    title(G){ return `${HIT_T[G.settings.target].name} · Aufnahme ${Math.min(G.round, G.settings.rounds)}/${G.settings.rounds}`; },
+    board(G){
+      const R = G.settings.rounds;
+      return `<div class="pcs n${G.pids.length}">` + G.p.map((p, i) => card(i, `
+        <div class="pc-top"><span class="pc-name">${esc(G.names[i])}</span><span class="pc-legs">Ziel ${esc(HIT_T[G.settings.target].short)}</span></div>
+        <div class="pc-big num">${p.hits}</div>
+        <div class="dots">${Array.from({length: R}, (_, k) => `<i class="${k < p.hist.length ? "h" + p.hist[k] : ""}"></i>`).join("")}</div>
+        <div class="pc-meta num"><span>Aufnahmen: ${p.visits}/${R}</span><span>Quote: ${pct(p.hits, p.darts)}</span></div>`)).join("") + `</div>` + starterHint();
+    },
+    pad(G){ const t = HIT_T[G.settings.target];
+      return `<div class="opt-label">Wie oft ${esc(t.short)} getroffen?</div><div class="bigkeys four">${[0,1,2,3].map(h => `<button class="${h ? "hit" : ""}" data-act="hitsV" data-v="${h}">${h}<small>${h === 1 ? "Treffer" : "Treffer"}</small></button>`).join("")}</div>`; },
+    ranking(G){ return rankRest((a, b) => b.hits - a.hits); },
+    result(G, i){ const p = G.p[i]; return {hits: p.hits, darts: p.darts, visits: p.visits}; },
+    cols: () => ["Treffer", "Quote"],
+    row: (G, i) => { const p = G.p[i]; return [p.hits, pct(p.hits, p.darts)]; },
   },
   cricket: {
     init(G){ G.p = G.pids.map(() => ({marks: Object.fromEntries(CR.map(t => [t, 0])), pts: 0, darts: 0, mk: 0})); },
     title(G){ return `Cricket ${G.settings.variant === "cutthroat" ? "Cut-Throat " : ""}· Runde ${G.round}${G.settings.rounds ? "/" + G.settings.rounds : ""}`; },
     board(G){
+      /* players are rows, the fields are columns: points stay visible on the left, nothing scrolls away while typing */
       const pick = canPickStarter();
-      const head = G.p.map((p, i) => `<th class="${i === G.cur ? "on" : ""} ${p.fin ? "fin" : ""}" ${pick ? `data-act="setStarter" data-v="${i}"` : ""}><div class="ph">${esc(G.names[i])}</div><div class="pp num">${p.pts}</div><div class="muted small num">${p.fin ? "Platz " + (G.ranks.indexOf(i) + 1) : "MPR " + fmt1(p.darts ? p.mk / p.darts * 3 : 0)}</div></th>`).join("");
-      const rows = CR.map(t => {
-        const closed = G.p.length > 1 && G.p.every(p => p.marks[t] >= 3);
-        return `<tr class="${closed ? "closed" : ""}"><th class="tg">${t === 25 ? "B" : t}</th>${G.p.map((p, i) => `<td class="${i === G.cur ? "on" : ""} ${p.fin ? "fin" : ""}">${markSVG(p.marks[t])}</td>`).join("")}</tr>`;
-      }).join("");
-      return `<div class="tbl-scroll"><table class="ctab"><thead><tr><th class="tg"></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      const dead = t => G.p.every(p => p.marks[t] >= 3);
+      const head = CR.map(t => `<th class="ct ${dead(t) ? "dead" : ""}">${t === 25 ? "B" : t}</th>`).join("");
+      const rows = G.p.map((p, i) => `<tr class="${i === G.cur && !G.finished ? "on" : ""} ${p.fin ? "fin" : ""}">
+        <th class="cp" ${pick ? `data-act="setStarter" data-v="${i}"` : ""}><span class="ph">${esc(G.names[i])}</span><span class="pp num">${p.pts}</span><span class="pm num">${p.fin ? "Platz " + (G.ranks.indexOf(i) + 1) : "MPR " + fmt1(p.darts ? p.mk / p.darts * 3 : 0)}</span></th>
+        ${CR.map(t => `<td class="${dead(t) ? "dead" : ""}">${markSVG(p.marks[t])}</td>`).join("")}</tr>`).join("");
+      return `<div class="cwrap"><table class="ctab2 n${G.pids.length}"><thead><tr><th class="cp cph">${G.settings.variant === "cutthroat" ? "wenig ist gut" : "Punkte"}</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
         ${pick ? `<p class="hint">Tippe auf einen Namen, damit dieser Spieler beginnt.</p>` : ""}`;
     },
     pad(){ return dartPad(true); },
@@ -1418,7 +1519,12 @@ function cmpTable(pids, rows){
   }).join("");
   return `<div class="tbl-scroll"><table class="tbl cmp num"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
-function x01Section(pids, list, multi){
+function x01Section(pids, all, multi){
+  const x = all.filter(h => h.mode === "x01" && pids.some(id => h.pids.includes(id)));
+  const starts = [...new Set(x.map(h => h.settings.start))].sort((a, b) => b - a);
+  const fs = UI.x01Start === "all" ? "all" : starts.includes(UI.x01Start ?? 501) ? (UI.x01Start ?? 501) : starts.includes(501) ? 501 : starts[0];
+  const list = fs === "all" ? x : x.filter(h => h.settings.start === fs);
+  const filt = starts.length > 1 ? `<div class="seg sm">${[...starts.map(v => [v, String(v)]), ["all", "Alle"]].map(([v, l]) => `<button class="${String(fs) === String(v) ? "on" : ""}" aria-pressed="${String(fs) === String(v)}" data-act="x01Start" data-v="${v}">${l}</button>`).join("")}</div>` : "";
   const agg = {};
   for (const id of pids) {
     const g = list.filter(h => h.mode === "x01" && h.pids.includes(id) && h.res[id]);
@@ -1443,9 +1549,9 @@ function x01Section(pids, list, multi){
     ["Legs gewonnen", id => A(id, a => V(a.sum("legsWon"))), "hi"],
   ];
   const tableHTML = cmpTable(pids, rows);
-  if (!tableHTML) return "";
+  if (!tableHTML) return filt ? `<section class="panel"><h2 class="h3">X01</h2>${filt}<div class="empty">Keine Spiele mit diesem Startwert.</div></section>` : "";
   const series = pids.map((id, i) => ({c: i + 1, vals: agg[id] ? agg[id].r.slice(0, 20).reverse().map(avgOf) : []}));
-  return `<section class="panel"><h2 class="h3">X01</h2>${tableHTML}${series.some(s => s.vals.length > 1) ? `<div class="opt-label">Average-Verlauf, letzte 20 Spiele</div>${trend(series)}` : ""}${favVisits(pids, agg)}</section>`;
+  return `<section class="panel"><h2 class="h3">X01 <span class="small muted">${fs === "all" ? "alle Startwerte" : fs}</span></h2>${filt}${tableHTML}${series.some(s => s.vals.length > 1) ? `<div class="opt-label">Average-Verlauf, letzte 20 Spiele</div>${trend(series)}` : ""}${favVisits(pids, agg)}</section>`;
 }
 /* the scores each player throws most often (from games since the shortcuts feature) */
 function favVisits(pids, agg){
@@ -1522,17 +1628,27 @@ function camSection(pids, list){
     ${dots.length ? `<section class="panel"><h2 class="h3">Heatmap <span class="small muted">letzte ${Math.max(...dots.map(d => d.pts.length))} Darts pro Spieler</span></h2>${boardSVG(dots, {label: "Trefferbild", dot: 0.02, op: 0.7})}
       <div class="legend">${pids.map((id, i) => agg[id] ? `<span class="who c${i + 1}">${esc(pname(id))}</span>` : "").join("")}</div></section>` : ""}`;
 }
-/* WG tally: only appears once there are 501 games between Ole, Fabi and Lukas */
-function wgSection(list){
-  const games = list.filter(h => h.wg);
-  if (!games.length) return "";
+/* WG tally. Counts only games between residents: the main table is the Triell (all three),
+   duels between two residents are listed below. Older games are sorted the same way afterwards. */
+function wgGames(list){
+  const m = wgCfg().members;
+  return list.filter(h => h.wg && h.mode === "x01" && h.settings?.start === 501 && h.pids.length >= 2 && h.pids.length <= 3 && h.pids.every(id => m.includes(id)));
+}
+function wgTable(games){
   const tot = {};
   for (const h of games) { const t = tot[h.wg.pid] ||= {strokes: 0, wins: 0, extra: 0}; t.strokes += h.wg.strokes; t.wins++; t.extra += h.wg.strokes - 1; }
   const ids = [...new Set(games.flatMap(h => h.pids))].sort((a, b) => (tot[b]?.strokes || 0) - (tot[a]?.strokes || 0));
-  return `<section class="panel"><h2 class="h3">WG-Strichliste <span class="small muted">${games.length} Spiele</span></h2>
-    <div class="tbl-scroll"><table class="tbl num"><thead><tr><th>Spieler</th><th>Striche</th><th>Siege</th><th>Extrastriche</th></tr></thead><tbody>
+  return `<div class="tbl-scroll"><table class="tbl num"><thead><tr><th>Spieler</th><th>Striche</th><th>Siege</th><th>Extrastriche</th></tr></thead><tbody>
     ${ids.map((id, i) => { const t = tot[id] || {strokes: 0, wins: 0, extra: 0}; return `<tr class="${i === 0 ? "me" : ""}"><td>${esc(pname(id))}</td><td><b>${t.strokes}</b></td><td>${t.wins}</td><td>${t.extra}</td></tr>`; }).join("")}
-    </tbody></table></div></section>`;
+    </tbody></table></div>`;
+}
+function wgSection(list){
+  const all = wgGames(list); if (!all.length) return "";
+  const trio = all.filter(h => h.pids.length === 3), duels = all.filter(h => h.pids.length === 2);
+  const pairs = {}; for (const h of duels) (pairs[[...h.pids].sort().join("|")] ||= []).push(h);
+  return `<section class="panel"><h2 class="h3">WG-Strichliste <span class="small muted">Triell · ${trio.length} ${trio.length === 1 ? "Spiel" : "Spiele"}</span></h2>
+    ${trio.length ? wgTable(trio) : `<p class="muted small" style="margin:0">Noch kein Triell (501 zu dritt unter den Bewohnern).</p>`}
+    ${duels.length ? `<details class="fold"><summary class="h3">Duelle <span class="small muted">${duels.length} Spiele</span></summary>${Object.values(pairs).map(g => `<div class="opt-label">${g[0].pids.map(id => esc(pname(id))).join(" gegen ")}</div>${wgTable(g)}`).join("")}</details>` : ""}</section>`;
 }
 function trend(series){
   const all = series.flatMap(s => s.vals);
@@ -1588,16 +1704,18 @@ const ICONS = {
   play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
   tourn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 20h8"/></svg>`,
   stats: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`,
+  advent: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="1.5"/><path d="M12 8v13M3 13h18M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>`,
   players: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/></svg>`,
 };
 const TABS = [["play","Spielen"],["tourn","Turniere"],["stats","Statistik"],["players","Spieler"]];
-const TAB_OF = {play:"play", setup:"play", bulloff:"play", players:"players", stats:"stats", tourn:"tourn", tnew:"tourn", tdetail:"tourn", settings:""};
+const tabsNow = () => advVisible() ? [TABS[0], ["advent", "Advent"], ...TABS.slice(1)] : TABS;
+const TAB_OF = {advent:"advent", adoor:"advent", play:"play", setup:"play", bulloff:"play", players:"players", stats:"stats", tourn:"tourn", tnew:"tourn", tdetail:"tourn", settings:""};
 
 function viewPlay(){
   const resume = G && !G.finished ? `<div class="resume"><div style="flex:1;min-width:0"><b>${esc(MODES[G.mode].name)} läuft noch</b><span class="small muted">${esc(G.names.join(" gegen "))}</span></div><button class="btn btn-green" data-act="resume">Weiterspielen</button></div>` : "";
   const card = id => { const M = MODES[id]; return `<button class="mode ${M.group} ${M.desc ? "" : "short"}" data-act="pickMode" data-v="${id}"><span class="mode-name">${esc(M.name)}</span>${M.desc ? `<span class="mode-desc">${esc(M.desc)}</span>` : ""}</button>`; };
   const ids = Object.keys(MODES);
-  return `${resume}
+  return `${resume}${ONLINE ? advBanner() : ""}
     <div class="ring" aria-hidden="true">20 1 18 4 13 6 10 15 2 17 3 19 7 16 8 11 14 9 12 5 20 1 18 4 13 6 10 15 2 17 3 19 7 16 8 11 14 9 12 5</div>
     <section><h2 class="h2">Matchspiele</h2><div class="modes short">${ids.filter(i => MODES[i].group === "match").map(card).join("")}</div></section>
     <section><h2 class="h2">Training</h2><div class="modes">${ids.filter(i => MODES[i].group === "train").map(card).join("")}</div></section>
@@ -1652,10 +1770,11 @@ function viewPlayers(){
   const row = p => {
     if (UI.editP === p.id) return `<div class="li" data-form="renp" data-v="${p.id}"><input class="field" id="rn-name" value="${esc(p.name)}" maxlength="24" autocomplete="off" enterkeyhint="done"><button class="btn btn-sm btn-green" type="button" data-act="renP" data-v="${p.id}">Speichern</button><button class="btn btn-sm btn-quiet" type="button" data-act="editP" data-v="">Abbrechen</button></div>`;
     const games = H.filter(h => h.pids.includes(p.id)), multi = games.filter(isMulti), wins = multi.filter(h => rankOf(h, p.id) === 1).length;
-    return `<div class="li"><div class="grow"><div class="t">${esc(p.name)}</div><div class="s num">${multi.length} Matches · ${wins} Siege · ${games.length - multi.length} Trainings</div></div>
-      <button class="btn btn-sm" data-act="editP" data-v="${p.id}">Umbenennen</button>${delBtn("P", p.id)}</div>`;
+    const acc = ONLINE ? accountOf(p.id) : null;
+    return `<div class="li"><div class="grow"><div class="t">${esc(p.name)}${acc ? ` <span class="pill">Konto: ${esc(acc.username)}</span>` : ""}</div><div class="s num">${multi.length} Matches · ${wins} Siege · ${games.length - multi.length} Trainings</div></div>
+      <button class="btn btn-sm" data-act="editP" data-v="${p.id}">Umbenennen</button>${acc && !isAdmin() ? "" : delBtn("P", p.id)}</div>`;
   };
-  return `<div><h1 class="h1">Spieler</h1><p class="lead">Alle Spieler, die bei dir an die Scheibe gehen. Statistiken bleiben auch nach dem Umbenennen erhalten.</p></div>
+  return `<div><h1 class="h1">Spieler</h1><p class="lead">${ONLINE ? "Alle Spieler eurer Gruppe, mit und ohne Konto. Jeder kann Profile für Freunde ohne Konto anlegen." : "Alle Spieler, die bei dir an die Scheibe gehen."} Statistiken bleiben auch nach dem Umbenennen erhalten.</p></div>
     <div class="row" data-form="addp"><input class="field" id="np-name" placeholder="Name eingeben" maxlength="24" autocomplete="off" enterkeyhint="done"><button class="btn btn-primary" type="button" data-act="addP">Hinzufügen</button></div>
     ${ps.length ? `<div class="list">${ps.map(row).join("")}</div>` : `<div class="empty">Noch keine Spieler angelegt.</div>`}`;
 }
@@ -1687,7 +1806,7 @@ function viewStats(){
     const who = h.pids.length > 1 ? ordered.map((id, k) => `${k + 1}. ${esc(h.names[h.pids.indexOf(id)] || pname(id))}`).join(", ") : esc(h.names[0]) + " allein";
     return `<div class="li"><div class="grow"><div class="t">${esc(MODES[h.mode]?.name || h.mode)}${h.mode === "x01" ? " " + h.settings.start : ""}${h.tournament ? ' <span class="pill">Turnier</span>' : ""}</div>
       <div class="s">${who} · ${fmtDate(h.date)}</div></div>
-      ${delBtn("H", h.id)}</div>`;
+      ${canEditGame(h) ? delBtn("H", h.id) : ""}</div>`;
   }).join("");
   return `<div><h1 class="h1">Statistik</h1><p class="lead">Bis zu drei Spieler auswählen und vergleichen. Der beste Wert pro Zeile ist grün.</p></div>
     <div class="chips">${chips}</div>
@@ -1704,11 +1823,13 @@ function viewSettings(){
       <div class="opt"><span class="opt-label">Color Scheme</span><div class="palettes">${PALETTES.map(([k, l, a, b]) => `<button class="pal ${(prefs.palette || "classic") === k ? "on" : ""}" aria-pressed="${(prefs.palette || "classic") === k}" data-act="setPalette" data-v="${k}"><span class="sw"><i style="background:${a}"></i><i style="background:${b}"></i></span>${l}</button>`).join("")}</div></div></section>
     <section class="panel"><h2 class="h3">Ton</h2><div class="opt"><span class="opt-label">Punkte ansagen (X01 und Score-Training)</span>${seg("setVoice", vo, [["off","Aus"],["on","An"]])}</div>
       <p class="muted small" style="margin:0">Nutzt die Sprachausgabe deines Geräts. Ob und wie sie klingt, hängt vom Browser ab.</p></section>
+    ${ONLINE ? accountPanel() + notifyPanel() + legacyPanel() : ""}
     <section class="panel"><h2 class="h3">Daten</h2>${syncHTML()}
-      <p class="muted small" style="margin:0">${players().length} Spieler, ${games} Spiele, ${S.tournaments.filter(t => !t.deleted).length} Turniere. ${STANDALONE ? "Die Daten liegen nur auf diesem Gerät. Speichere ab und zu ein Backup, damit nichts verloren geht, etwa beim Handywechsel." : "Bist du bei Claude angemeldet, liegen die Daten privat in deinem Konto und sind auf jedem Gerät da, auf dem du die App öffnest. Ein Backup als Datei ist zusätzliche Sicherheit."}</p>
+      <p class="muted small" style="margin:0">${players().length} Spieler, ${games} Spiele, ${S.tournaments.filter(t => !t.deleted).length} Turniere. ${ONLINE ? "Alle Daten liegen online und sind auf jedem Gerät da, auf dem ihr euch anmeldet. Ohne Internet speichert die App auf dem Gerät und lädt später hoch. Ein Backup als Datei ist zusätzliche Sicherheit." : STANDALONE ? "Die Daten liegen nur auf diesem Gerät. Speichere ab und zu ein Backup, damit nichts verloren geht, etwa beim Handywechsel." : "Bist du bei Claude angemeldet, liegen die Daten privat in deinem Konto und sind auf jedem Gerät da, auf dem du die App öffnest. Ein Backup als Datei ist zusätzliche Sicherheit."}</p>
       <div class="row"><button class="btn" data-act="backup">Backup speichern</button><label class="btn" for="restore-file">Backup laden<input type="file" id="restore-file" accept=".json,application/json" hidden></label></div></section>
-    <section class="panel"><h2 class="h3">Über die App</h2><p class="muted small" style="margin:0">Öl WG Darts Trainer · Version ${esc(window.OELWG_VERSION || "Claude")} · Spiele: ${Object.values(MODES).map(m => esc(m.name)).join(", ")}.</p>
+    <section class="panel"><h2 class="h3">Über die App</h2><p class="muted small" style="margin:0">Bierathleten Darts Trainer · Version ${esc(window.OELWG_VERSION || "Claude")} · Spiele: ${Object.values(MODES).map(m => esc(m.name)).join(", ")}.</p>
       ${STANDALONE ? `<div class="row"><button class="btn btn-sm" data-act="updateApp">App aktualisieren</button></div>` : ""}</section>
+    ${ONLINE ? adminPanel() : ""}
     <div class="row" style="justify-content:center"><button class="btn btn-quiet btn-sm" data-act="wgOpen" aria-expanded="${!!UI.wgOpen}">WG-Modus</button></div>
     ${UI.wgOpen ? wgPanel() : ""}`;
 }
@@ -1719,7 +1840,7 @@ function wgPanel(){
     <div class="opts">${optHTML({k: "fx", label: "Effekte", type: "seg", vals: [["on", "An"], ["off", "Aus"]]}, c.fx === false ? "off" : "on", "wgFx")}</div>
     <p class="muted small" style="margin:0">Effekte sind die kurzen Einblendungen: Waschmaschine, schwaches Scoring und die Sprüche am Spielende.</p>
     <div class="opt"><span class="opt-label">WG-Bewohner</span><div class="chips">${chips || '<span class="muted small">Noch keine Spieler angelegt.</span>'}</div></div>
-    <p class="muted small" style="margin:0">Die Strichliste zählt bei 501, wenn nur Bewohner gegeneinander spielen (ab zwei). Zieht jemand aus oder ein, tippe die Namen hier an oder ab.</p></section>`;
+    <p class="muted small" style="margin:0">Striche gibt es bei 501, wenn nur Bewohner gegeneinander spielen: im Triell (alle drei) oder im Duell (zwei). Die Strichliste in der Statistik zählt das Triell, die Duelle stehen darunter. Zieht jemand aus oder ein, tippe die Namen hier an oder ab.</p></section>`;
 }
 function viewTourn(){
   const ts = [...S.tournaments].filter(t => !t.deleted).sort((a, b) => b.createdAt - a.createdAt);
@@ -1806,18 +1927,22 @@ function renderGame(){
 }
 function render(){
   const app = $("#app");
+  if (ONLINE && ON.auth !== "ok") { app.innerHTML = authView(); renderModal(); return; }
   if (UI.view === "game" && G) {
     if (G.finished && !UI.modal) UI.modal = {type: "finish"};
+    const bd = $(".board"), cw = $(".board .cwrap"), keep = bd ? {t: bd.scrollTop, l: cw ? cw.scrollLeft : 0} : null;
     app.innerHTML = renderGame();
+    if (keep) { const b2 = $(".board"), c2 = $(".board .cwrap"); if (b2) b2.scrollTop = keep.t; if (c2) c2.scrollLeft = keep.l; }
     showActive();
   } else {
     if (UI.view === "game" || (UI.view === "bulloff" && !UI.bo)) UI.view = "play";
     const v = UI.view;
-    const body = v === "setup" ? viewSetup() : v === "bulloff" ? viewBull() : v === "players" ? viewPlayers() : v === "stats" ? viewStats() : v === "tourn" ? viewTourn() : v === "tnew" ? viewTNew() : v === "tdetail" ? viewTDetail() : v === "settings" ? viewSettings() : viewPlay();
-    app.innerHTML = `<header class="top"><div class="wrap top-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Öl WG Darts Trainer</span></div>
+    const needClaim = ONLINE && ON.me && ON.synced && (UI.claim || (!ON.me.player_id && !prefs.claimSkip));
+    const body = needClaim ? claimView() : v === "advent" ? viewAdvent() : v === "adoor" ? viewDoor() : v === "setup" ? viewSetup() : v === "bulloff" ? viewBull() : v === "players" ? viewPlayers() : v === "stats" ? viewStats() : v === "tourn" ? viewTourn() : v === "tnew" ? viewTNew() : v === "tdetail" ? viewTDetail() : v === "settings" ? viewSettings() : viewPlay();
+    app.innerHTML = `<header class="top"><div class="wrap top-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Bierathleten Darts Trainer</span></div>
       <button class="gear ${v === "settings" ? "on" : ""}" data-act="go" data-v="settings" aria-label="Einstellungen" title="Einstellungen · ${SYNC_TEXT[Sync.status]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span id="syncdot" class="dot ${syncCls()}"></span></button></div></header>
       <main class="wrap content">${body}</main>
-      <nav class="tabs"><div class="tabs-in">${TABS.map(([k, l]) => `<button class="tab ${TAB_OF[v] === k ? "on" : ""}" data-act="go" data-v="${k}" aria-current="${TAB_OF[v] === k ? "page" : "false"}">${ICONS[k]}${l}</button>`).join("")}</div></nav>`;
+      <nav class="tabs"><div class="tabs-in">${tabsNow().map(([k, l]) => `<button class="tab ${TAB_OF[v] === k ? "on" : ""}" data-act="go" data-v="${k}" aria-current="${TAB_OF[v] === k ? "page" : "false"}">${ICONS[k]}${l}${k === "advent" && advTodo() ? '<span class="tdot" aria-label="neu"></span>' : ""}</button>`).join("")}</div></nav>`;
   }
   renderModal();
 }
@@ -1860,23 +1985,23 @@ function renderModal(){
     h = `<h2>Check-out ${m.v}!</h2><p class="muted" style="margin:0">War der letzte Dart das Bull?</p>
       <div class="bigkeys"><button data-act="bullQ" data-v="0">Nein<small>anderes Doppel</small></button><button class="hit" data-act="bullQ" data-v="1">Ja<small>übers Bull</small></button></div>`;
   } else if (m.type === "quit") {
-    h = `<h2>Spiel unterbrechen?</h2><div class="stack"><button class="btn btn-green btn-lg" data-act="closeModal">Weiterspielen</button>
+    h = `<h2>Spiel unterbrechen?</h2>${G.advent ? `<p class="note" style="margin:0">Adventsversuch: Verwerfen zählt als gespielter Versuch.</p>` : ""}<div class="stack"><button class="btn btn-green btn-lg" data-act="closeModal">Weiterspielen</button>
       <button class="btn btn-lg" data-act="showRules">Regeln anzeigen</button>
       <button class="btn btn-lg" data-act="pause">Zum Menü, später fortsetzen</button><button class="btn btn-lg btn-danger" data-act="discard">Spiel verwerfen</button></div>`;
   } else if (m.type === "rules") {
     h = `<h2>${esc(MODES[G.mode].name)}: Regeln</h2><div class="rtext">${RULES[G.mode]}</div><button class="btn btn-green btn-lg" data-act="closeModal">Zurück zum Spiel</button>`;
   } else if (m.type === "finish") {
     const E = ENGINES[G.mode], solo = G.pids.length === 1, order = G.order || [G.winner];
-    const wtxt = solo ? `${esc(G.names[0])}: geschafft` : `${esc(G.names[order[0]])} gewinnt`;
+    const wtxt = G.advent ? `${esc(G.names[0])}: Versuch beendet` : solo ? `${esc(G.names[0])}: geschafft` : `${esc(G.names[order[0]])} gewinnt`;
     const head = solo ? ["Spieler", ...E.cols(G)] : ["Platz", "Spieler", ...E.cols(G)];
     const rows = order.map((i, k) => solo ? [esc(G.names[i]), ...E.row(G, i)] : [k + 1 + ".", esc(G.names[i]), ...E.row(G, i)]);
     const wgr = G.wgResult;
     const tally = wgr ? `<div class="tally"><div class="tally-head"><span>Strichliste</span><b>${esc(G.names[G.pids.indexOf(wgr.pid)])}: ${wgr.strokes} ${wgr.strokes === 1 ? "Strich" : "Striche"}</b></div>
       <div class="marks" aria-hidden="true">${strokesSVG(wgr.strokes)}</div>
       <div class="small muted">Sieg${wgr.reasons.map(r => " · " + esc(r)).join("")}</div></div>` : "";
-    h = `<h2>${G.shanghai != null ? "Shanghai!" : "Spiel vorbei"}</h2><div class="winner">${wtxt}</div>${tally}${table(head, rows, 0, solo ? "" : "fin")}
-      <div class="stack">${G.tournament ? `<button class="btn btn-green btn-lg" data-act="done">Zurück zum Turnier</button>` : `<button class="btn btn-green btn-lg" data-act="again">Nochmal spielen</button><button class="btn btn-lg" data-act="done">Fertig</button>`}
-      <button class="btn btn-quiet" data-act="undo">Letzten Wurf zurücknehmen</button></div>`;
+    h = `<h2>${G.advent ? "Türchen " + G.advent.day : G.shanghai != null ? "Shanghai!" : "Spiel vorbei"}</h2><div class="winner">${wtxt}</div>${tally}${table(head, rows, 0, solo ? "" : "fin")}
+      ${G.advent ? advFinishBlock() : `<div class="stack">${G.tournament ? `<button class="btn btn-green btn-lg" data-act="done">Zurück zum Turnier</button>` : `<button class="btn btn-green btn-lg" data-act="again">Nochmal spielen</button><button class="btn btn-lg" data-act="done">Fertig</button>`}
+      <button class="btn btn-quiet" data-act="undo">Letzten Wurf zurücknehmen</button></div>`}`;
   } else if (m.type === "result") {
     const T = S.tournaments.find(t => t.id === m.tid), f = findMatch(T, m.mid), L = T.settings.legs;
     const step = (side, val) => `<div class="opt"><span class="opt-label">${esc(pname(f.m[side]))}</span><div class="stepper"><button data-act="resStep" data-k="${side}" data-step="-1" ${val <= 0 ? "disabled" : ""}>−</button><output class="num">${val}</output><button data-act="resStep" data-k="${side}" data-step="1" ${val >= L ? "disabled" : ""}>+</button></div></div>`;
@@ -1961,7 +2086,7 @@ function wgCfg(){
 }
 function setWg(patch){ S.wg = {...wgCfg(), ...patch, updatedAt: Date.now()}; save("main"); }
 function wgOn(){
-  if (!G || G.mode !== "x01" || G.settings.start !== 501 || G.pids.length < 2) return false;
+  if (!G || G.mode !== "x01" || G.settings.start !== 501 || G.pids.length < 2 || G.pids.length > 3) return false;
   const m = wgCfg().members;
   return G.pids.every(id => m.includes(id)) && new Set(G.pids).size === G.pids.length;
 }
@@ -2039,6 +2164,7 @@ const ACT = {
   endvisit(){ const k = 3 - G.visit.length, who = G.cur, fn = dartFn(); UI.mult = 1;
     act(() => { for (let i = 0; i < k && G.cur === who && !G.finished; i++) fn(0, 1); }); },
   atc(el){ act(() => atcDart(el.dataset.v === "1")); },
+  hitsV(el){ act(() => hitsVisit(+el.dataset.v)); },
   bob(el){ act(() => bobVisit(+el.dataset.v)); },
   sh(el){ act(() => shDart(+el.dataset.v)); },
   undo(){ undo(); },
@@ -2046,8 +2172,8 @@ const ACT = {
   showRules(){ UI.modal = {type: "rules"}; render(); },
   closeModal(){ UI.modal = null; render(); },
   scrim(el, ev){ if (ev.target === el) { UI.modal = null; render(); } },
-  pause(){ UI.modal = null; UI.view = G.tournament ? "tdetail" : "play"; if (G.tournament) UI.tId = G.tournament.tid; keepAwake(false); render(); },
-  discard(){ fxQueue = []; clearTimeout(fxTimer); fxBusy = false; $("#fx").innerHTML = ""; const t = G.tournament; G = null; persistGame(); UI.modal = null; UI.view = t ? "tdetail" : "play"; if (t) UI.tId = t.tid; keepAwake(false); render(); },
+  pause(){ UI.modal = null; UI.view = G.tournament ? "tdetail" : G.advent ? "adoor" : "play"; if (G.advent) UI.door = G.advent.day; if (G.tournament) UI.tId = G.tournament.tid; keepAwake(false); render(); },
+  discard(){ fxQueue = []; clearTimeout(fxTimer); fxBusy = false; $("#fx").innerHTML = ""; const t = G.tournament, adv = G.advent; G = null; persistGame(); UI.modal = null; UI.view = t ? "tdetail" : adv ? "adoor" : "play"; if (adv) UI.door = adv.day; if (t) UI.tId = t.tid; keepAwake(false); render(); },
   again(){ const g = G; const pids = g.pids.length > 1 ? [...g.pids.slice(1), g.pids[0]] : g.pids; UI.modal = null; G = null; persistGame(); launch(g.mode, g.settings, pids); },
   done(){ const t = G.tournament; G = null; persistGame(); UI.modal = null; UI.view = t ? "tdetail" : "play"; if (t) UI.tId = t.tid; window.scrollTo(0, 0); render(); },
   addP(){ doAddPlayer(); },
@@ -2064,6 +2190,7 @@ const ACT = {
     else if (UI.cmp.length >= 3) { toast("Höchstens drei Spieler vergleichen"); return; }
     else UI.cmp.push(id);
     savePrefs(); render(); },
+  x01Start(el){ UI.x01Start = el.dataset.v === "all" ? "all" : +el.dataset.v; render(); },
   statsCat(el){ UI.statsCat = el.dataset.v; render(); },
   async updateApp(){
     toast("Neueste Version wird geladen …");
@@ -2079,12 +2206,12 @@ const ACT = {
   setVoice(el){ prefs.voice = el.dataset.v; lsSet(LS_PREFS, prefs); render(); if (prefs.voice === "on") say("Hundertachtzig", true); },
   async backup(){
     const data = JSON.stringify({app: "oelwg-darts", v: 1, exportedAt: new Date().toISOString(), data: S});
-    const name = "oelwg-darts-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    const name = "bierathleten-darts-backup-" + new Date().toISOString().slice(0, 10) + ".json";
     if (STANDALONE) {
       try {
         const file = new File([data], name, {type: "application/json"});
         if (navigator.canShare && navigator.canShare({files: [file]})) {
-          try { await navigator.share({files: [file], title: "Öl WG Darts Backup"}); toast("Backup bereit. Wähle „In Dateien sichern“."); }
+          try { await navigator.share({files: [file], title: "Bierathleten Darts Backup"}); toast("Backup bereit. Wähle „In Dateien sichern“."); }
           catch (e) { if (e && e.name !== "AbortError") toast("Backup konnte nicht geteilt werden"); }
           return;
         }
@@ -2148,6 +2275,7 @@ document.addEventListener("change", ev => {
     try {
       const j = JSON.parse(r.result), d = j && j.data;
       if (!d || !Array.isArray(d.players) || !Array.isArray(d.history)) throw 0;
+      if (ONLINE) { const r = importData(d); toast(`Backup eingespielt: ${r.games} Spiele neu${r.merged ? `, ${r.merged} Spieler zusammengeführt` : ""}`); render(); return; }
       const before = liveHistory().length;
       S.players = mergeList(S.players, d.players)[0];
       S.tournaments = mergeList(S.tournaments, d.tournaments || [])[0];
@@ -2262,6 +2390,8 @@ function camDart(d){
     case "shanghai": shDart(n === G.round ? m : 0); break;
     case "bobs27": { const t = BOB_T[p.idx]; G.camAcc = (G.camAcc || 0) + ((t === 25 ? n === 25 && m === 2 : n === t && m === 2) ? 1 : 0);
       if (G.camN >= 3) { const h = G.camAcc; G.camAcc = 0; bobVisit(h); } break; }
+    case "hits": { const t = HIT_T[G.settings.target]; G.camAcc = (G.camAcc || 0) + (t.test(n, m) ? 1 : 0);
+      if (G.camN >= 3) { const h = G.camAcc; G.camAcc = 0; hitsVisit(h); } break; }
     case "halveit": { const t = HALVE_T[G.round - 1];
       const pts = t === "D" ? (m === 2 ? n * m : 0) : t === "T" ? (m === 3 ? n * m : 0) : t === "B" ? (n === 25 ? 25 * m : 0) : (n === t ? n * m : 0);
       G.camAcc = (G.camAcc || 0) + pts;
@@ -2425,12 +2555,499 @@ function say(text, force){
   } catch (e) {}
 }
 
+/* ================= Online: Konten und gemeinsame Daten (Supabase) =================
+   Every player, game, tournament and setting is one row in public.items with a fixed ID, so a game
+   saved on several phones still exists once. The phone keeps a full copy (works offline) and sends
+   whatever is newer than the server's copy. The server only replaces a row with a newer version and
+   lets only the person who entered a game (or an admin) change or delete it. */
+const CFG = window.BIERDARTS_CONFIG || null;
+const ONLINE = !!(CFG && CFG.url && CFG.key && window.supabase);
+const LS_ON = "bd.online.v1";
+const ON = {sb: null, me: null, profiles: [], known: {}, owner: {}, cursor: null, uid: null, meCache: null,
+  busy: false, again: false, pulling: false, pullAgain: false, timer: null, pullTimer: null, chan: null, auth: "loading", authErr: "", authBusy: false, pushOn: false};
+if (ONLINE) { const c = lsGet(LS_ON); if (c) Object.assign(ON, {known: c.known || {}, owner: c.owner || {}, cursor: c.cursor || null, uid: c.uid || null, meCache: c.meCache || null}); }
+const saveOn = () => lsSet(LS_ON, {known: ON.known, owner: ON.owner, cursor: ON.cursor, uid: ON.uid, meCache: ON.me || ON.meCache});
+const isAdmin = () => ONLINE && !!ON.me?.is_admin;
+const myPid = () => { const id = ON.me?.player_id; return id && players().some(p => p.id === id) ? id : null; };
+const accountOf = pid => ON.profiles.find(a => a.player_id === pid && !a.blocked);
+/* same rule as the Edge Function "account": user name → internal login address (no e-mail is ever sent) */
+function loginEmail(name){ return "u" + [...new TextEncoder().encode(String(name).trim().toLowerCase())].map(b => b.toString(16).padStart(2, "0")).join("") + "@bierathleten-darts.invalid"; }
+function errText(e){
+  const m = (e && (e.message || e.error_description || e.msg || e.code)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return "Benutzername oder Passwort stimmt nicht.";
+  if (/Failed to fetch|NetworkError|Load failed|timeout/i.test(m)) return "Keine Verbindung zum Server.";
+  if (/rate limit/i.test(m)) return "Zu viele Versuche, bitte kurz warten.";
+  return m;
+}
+const KIND_LIST = {player: "players", game: "history", tournament: "tournaments"};
+function applyRow(r, force){
+  const key = r.kind + ":" + r.id;
+  ON.known[key] = r.updated_at; if (r.created_by) ON.owner[key] = r.created_by;
+  if (r.kind === "wg" || r.kind === "advent") {
+    const cur = S[r.kind];
+    if (force || !cur || r.updated_at >= (cur.updatedAt || 0)) { S[r.kind] = r.data; return true; }
+    return false;
+  }
+  const arr = S[KIND_LIST[r.kind]]; if (!arr) return false;
+  const i = arr.findIndex(x => x.id === r.id);
+  if (i < 0) { arr.push(r.data); return true; }
+  if (force || r.updated_at >= (arr[i].updatedAt || 0)) { arr[i] = r.data; return true; }
+  return false;
+}
+function dirtyItems(){
+  const out = [];
+  const add = (kind, o) => { if (!o || !o.id) return; const k = kind + ":" + o.id, u = o.updatedAt || 0; if (ON.known[k] == null || u > ON.known[k]) out.push({kind, id: o.id, updated_at: u, data: o}); };
+  S.players.forEach(p => add("player", p)); S.history.forEach(h => add("game", h)); S.tournaments.forEach(t => add("tournament", t));
+  if (S.wg && S.wg.updatedAt) add("wg", {...S.wg, id: "cfg"});
+  if (S.advent && S.advent.updatedAt && isAdmin()) add("advent", {...S.advent, id: "cfg"});
+  return out;
+}
+function schedulePull(ms = 700){ if (!ON.me) return; clearTimeout(ON.pullTimer); ON.pullTimer = setTimeout(onPull, ms); }
+async function onPull(){
+  if (!ON.me) return;
+  if (ON.pulling) { ON.pullAgain = true; return; }
+  ON.pulling = true;
+  try {
+    /* 30 s overlap: rows written by a slower transaction can carry a slightly older time stamp */
+    let from = ON.cursor ? new Date(new Date(ON.cursor).getTime() - 30000).toISOString() : null, last = ON.cursor, changed = false;
+    for (let guard = 0; guard < 100; guard++) {
+      let q = ON.sb.from("items").select("kind,id,data,updated_at,created_by,srv_at").order("srv_at", {ascending: true}).limit(1000);
+      if (from) q = q.gt("srv_at", from);
+      const {data, error} = await withTimeout(q, 20000);
+      if (error) throw error;
+      for (const r of data) { if (applyRow(r)) changed = true; if (!last || r.srv_at > last) last = r.srv_at; }
+      if (data.length < 1000) break;
+      from = data[data.length - 1].srv_at;
+    }
+    ON.cursor = last; ON.synced = true; saveOn();
+    if (changed) { lsSet(LS_DATA, S); if (UI.view !== "game") render(); }
+    Sync.lastError = null; setSync(dirtyItems().length ? "saving" : "ok");
+    if (dirtyItems().length) schedulePush();
+  } catch (e) { Sync.lastError = errText(e); setSync("offline"); }
+  ON.pulling = false;
+  if (ON.pullAgain) { ON.pullAgain = false; schedulePull(200); }
+}
+async function refetch(keys){
+  const by = {}; for (const k of keys) { const [kind, ...rest] = k.split(":"); (by[kind] ||= []).push(rest.join(":")); }
+  for (const [kind, ids] of Object.entries(by)) {
+    const {data} = await ON.sb.from("items").select("kind,id,data,updated_at,created_by,srv_at").eq("kind", kind).in("id", ids);
+    for (const r of data || []) applyRow(r, true);
+    /* nothing on the server (e.g. an advent setting written without admin rights): forget the local change */
+    for (const id of ids) if (!(data || []).some(r => r.id === id)) ON.known[kind + ":" + id] = Number.MAX_SAFE_INTEGER;
+  }
+  lsSet(LS_DATA, S);
+  if (UI.view !== "game") render();
+  toast("Eine Änderung wurde abgelehnt (nur wer ein Spiel eingetragen hat oder ein Admin darf es ändern).");
+}
+async function onPush(){
+  if (!ON.me) return;
+  if (ON.busy) { ON.again = true; return; }
+  const items = dirtyItems();
+  if (!items.length) { if (Sync.status !== "offline") setSync("ok"); return; }
+  ON.busy = true; setSync("saving");
+  let failed = null;
+  try {
+    for (let k = 0; k < items.length; k += 100) {
+      const batch = items.slice(k, k + 100);
+      const {data, error} = await withTimeout(ON.sb.rpc("put_items", {p_items: batch}), 25000);
+      if (error) throw error;
+      const rej = new Set((data || []).map(x => x.kind + ":" + x.id));
+      for (const it of batch) { const key = it.kind + ":" + it.id; if (!rej.has(key)) { ON.known[key] = it.updated_at; ON.owner[key] ||= ON.me.id; } }
+      if (rej.size) await refetch([...rej]);
+    }
+    saveOn();
+  } catch (e) { failed = e; Sync.lastError = errText(e); }
+  ON.busy = false;
+  setSync(failed ? "offline" : "ok");
+  if (ON.again) { ON.again = false; schedulePush(); }
+  else if (failed) { clearTimeout(ON.retry); ON.retry = setTimeout(() => onPush(), 30000); }
+}
+async function loadProfiles(){
+  try { const {data} = await ON.sb.from("profiles").select("id,username,player_id,is_admin,blocked,remind_on,remind_hour,created_at").order("created_at"); if (data) { ON.profiles = data; const me = data.find(p => p.id === ON.me?.id); if (me) { ON.me = me; saveOn(); } } } catch (e) {}
+}
+async function onBoot(){
+  ON.sb = window.supabase.createClient(CFG.url, CFG.key, {auth: {persistSession: true, autoRefreshToken: true, storageKey: "bd.auth"}});
+  ON.sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && ON.me) { ON.me = null; ON.auth = "login"; render(); } });
+  let session = null;
+  try { session = (await ON.sb.auth.getSession()).data.session; } catch (e) {}
+  if (!session) { ON.auth = "login"; render(); return; }
+  await onSignedIn(session.user);
+}
+async function onSignedIn(user){
+  let prof = null, offline = false;
+  try { const r = await withTimeout(ON.sb.from("profiles").select("*").eq("id", user.id).maybeSingle(), 12000); if (r.error) throw r.error; prof = r.data; }
+  catch (e) { offline = true; if (ON.meCache && ON.meCache.id === user.id) prof = ON.meCache; }
+  if (!prof) {
+    if (offline) { ON.auth = "login"; ON.authErr = "Keine Verbindung zum Server. Für die erste Anmeldung braucht die App Internet."; render(); return; }
+    try { await ON.sb.auth.signOut(); } catch (e) {}
+    ON.auth = "login"; ON.authErr = "Dieses Konto hat keinen Zugang zur App."; render(); return;
+  }
+  if (prof.blocked) { ON.auth = "blocked"; render(); return; }
+  if (ON.uid && ON.uid !== user.id) wipeLocal();
+  ON.me = prof; ON.uid = user.id; ON.auth = "ok"; saveOn();
+  if (offline) setSync("offline");
+  render();
+  pushCheck();
+  await onPull();
+  await loadProfiles();
+  if (!ON.chan) {
+    try { ON.chan = ON.sb.channel("items-live").on("postgres_changes", {event: "*", schema: "public", table: "items"}, () => schedulePull()).subscribe(); } catch (e) {}
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ON.me) { schedulePull(100); loadProfiles(); } });
+    setInterval(() => { if (document.visibilityState === "visible" && ON.me) schedulePull(0); }, 60000);
+    addEventListener("online", () => { if (ON.me) { schedulePull(0); schedulePush(); } });
+  }
+  if (UI.view !== "game") render();
+}
+function wipeLocal(){
+  S = {players: [], history: [], tournaments: []}; lsSet(LS_DATA, null);
+  Object.assign(ON, {known: {}, owner: {}, cursor: null, uid: null, meCache: null}); lsSet(LS_ON, null);
+}
+async function onLogout(){
+  await pushForget();
+  try { await ON.sb.auth.signOut(); } catch (e) {}
+  if (ON.chan) { try { ON.sb.removeChannel(ON.chan); } catch (e) {} ON.chan = null; }
+  wipeLocal(); ON.me = null; ON.profiles = []; ON.auth = "login"; UI.view = "play"; render();
+}
+async function accountCall(body){
+  const s = (await ON.sb.auth.getSession()).data.session;
+  const r = await fetch(CFG.url + "/functions/v1/account", {method: "POST", headers: {"Content-Type": "application/json", apikey: CFG.key, ...(s ? {Authorization: "Bearer " + s.access_token} : {})}, body: JSON.stringify(body)});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || j.error) throw new Error(j.error || "Fehler " + r.status);
+  return j;
+}
+async function rpc(name, args = {}){ const {data, error} = await ON.sb.rpc(name, args); if (error) throw error; return data; }
+
+/* ----- login screen ----- */
+function authView(){
+  const brand = `<header class="top"><div class="wrap top-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Bierathleten Darts Trainer</span></div></div></header>`;
+  if (ON.auth === "loading") return `${brand}<main class="wrap content"><div class="empty">Lädt …</div></main>`;
+  if (ON.auth === "blocked") return `${brand}<main class="wrap content"><section class="panel"><h1 class="h2">Konto gesperrt</h1><p class="muted">Dein Konto wurde vom Admin gesperrt. Melde dich bei ihm, wenn das ein Versehen ist.</p><button class="btn" data-act="logout">Abmelden</button></section></main>`;
+  const reg = UI.authMode === "register", a = UI.au || {};
+  return `${brand}<main class="wrap content">
+    <div><h1 class="h1">${reg ? "Konto anlegen" : "Anmelden"}</h1><p class="lead">${reg ? "Mit dem Einladungscode aus eurer Gruppe. Eine E-Mail-Adresse brauchst du nicht." : "Eure gemeinsamen Spiele, Statistiken und der Adventskalender, auf jedem Gerät."}</p></div>
+    <section class="panel tight" data-form="auth">
+      <label class="lbl">Benutzername<input class="field" id="au-name" value="${esc(a.name || "")}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" enterkeyhint="next"></label>
+      <label class="lbl">Passwort<input class="field" id="au-pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}" maxlength="72" enterkeyhint="${reg ? "next" : "go"}"></label>
+      ${reg ? `<label class="lbl">Einladungscode<input class="field" id="au-code" value="${esc(a.code || "")}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" enterkeyhint="go"></label>
+        <p class="muted small" style="margin:0">Benutzername: 2 bis 24 Zeichen, Buchstaben, Zahlen, Punkt, Strich. Passwort: mindestens 6 Zeichen. Passwort vergessen? Der Admin kann es zurücksetzen.</p>` : ""}
+      ${ON.authErr ? `<div class="note">${esc(ON.authErr)}</div>` : ""}
+      <button class="btn btn-primary btn-lg" data-act="${reg ? "authRegister" : "authLogin"}" ${ON.authBusy ? "disabled" : ""}>${ON.authBusy ? "Bitte warten …" : reg ? "Konto anlegen" : "Anmelden"}</button>
+    </section>
+    <div class="row" style="justify-content:center"><button class="btn btn-quiet" data-act="authMode">${reg ? "Ich habe schon ein Konto" : "Neu hier? Konto mit Einladungscode anlegen"}</button></div></main>`;
+}
+function readAuth(){ UI.au = {name: ($("#au-name")?.value || "").trim(), code: ($("#au-code")?.value || "").trim()}; return {...UI.au, pw: $("#au-pw")?.value || ""}; }
+async function doLogin(name, pw){
+  const {data, error} = await ON.sb.auth.signInWithPassword({email: loginEmail(name), password: pw});
+  if (error) throw error;
+  ON.authErr = ""; ON.auth = "loading"; render();
+  await onSignedIn(data.user);
+}
+/* who am I? links the account with a player profile, so the advent calendar and reminders know you */
+function claimView(){
+  const taken = new Set(ON.profiles.filter(p => p.player_id && p.id !== ON.me.id).map(p => p.player_id));
+  const free = players().filter(p => !taken.has(p.id));
+  const same = free.find(p => p.name.toLowerCase() === ON.me.username.toLowerCase());
+  return `<div><h1 class="h1">Wer bist du?</h1><p class="lead">Wähle dein Spielerprofil. Deine bisherigen Spiele und Statistiken gehören dann zu deinem Konto. Profile von Freunden ohne Konto bleiben für alle nutzbar.</p></div>
+    ${free.length ? `<div class="plist">${free.map(p => `<button class="prow ${p === same ? "on" : ""}" data-act="claim" data-v="${p.id}"><span class="badge">${p === same ? "✓" : "+"}</span><span class="nm">${esc(p.name)}</span></button>`).join("")}</div>` : ""}
+    ${same ? "" : `<button class="btn btn-primary" data-act="claimNew">Neues Profil „${esc(ON.me.username)}“ anlegen</button>`}
+    <button class="btn btn-quiet" data-act="claimSkip">Später</button>`;
+}
+
+/* ----- settings: account, notifications, admin ----- */
+function accountPanel(){
+  const pid = myPid();
+  return `<section class="panel"><h2 class="h3">Konto</h2>
+    <p style="margin:0">Angemeldet als <b>${esc(ON.me.username)}</b>${isAdmin() ? ' <span class="pill">Admin</span>' : ""}</p>
+    <div class="opt"><span class="opt-label">Dein Spielerprofil</span><div class="row"><b class="grow">${pid ? esc(pname(pid)) : "keins"}</b><button class="btn btn-sm" data-act="claimOpen">Ändern</button></div></div>
+    ${UI.pwOpen ? `<div class="row" data-form="pw"><input class="field" id="pw-new" type="password" placeholder="Neues Passwort" autocomplete="new-password" maxlength="72"><button class="btn btn-green" data-act="pwSave">Speichern</button></div>`
+      : `<div class="row"><button class="btn btn-sm" data-act="pwOpen">Passwort ändern</button>${UI.armed === "logout:1" ? `<button class="btn btn-sm btn-primary" data-act="logout">Wirklich abmelden?</button>` : `<button class="btn btn-sm btn-quiet" data-act="logoutAsk">Abmelden</button>`}</div>`}
+  </section>`;
+}
+const PUSH_KEY = (CFG && CFG.pushKey) || "";
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standaloneApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+async function pushSub(){ if (!pushSupported()) return null; try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (e) { return null; } }
+async function pushCheck(){ const s = await pushSub(); const was = ON.pushOn; ON.pushOn = !!s && Notification.permission === "granted"; if (was !== ON.pushOn && UI.view === "settings") render(); }
+async function pushForget(){ try { const s = await pushSub(); if (s) { await ON.sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint); await s.unsubscribe(); } } catch (e) {} ON.pushOn = false; }
+const b64uToBytes = s => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const bytesToB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function notifyPanel(){
+  const perm = "Notification" in window ? Notification.permission : "default", me = ON.me;
+  let device;
+  if (!PUSH_KEY) device = `<p class="small muted" style="margin:0">Benachrichtigungen sind noch nicht eingerichtet.</p>`;
+  else if (!window.isSecureContext) device = `<p class="small muted" style="margin:0">Über die Darts-Brücke (http) gehen keine Benachrichtigungen. Öffne dafür die App über den normalen Link.</p>`;
+  else if (isIOS() && !standaloneApp()) device = `<p class="small" style="margin:0"><b>Auf dem iPhone</b> gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Danach die App über das neue Symbol öffnen und hier einschalten.</p>`;
+  else if (!pushSupported()) device = `<p class="small muted" style="margin:0">Dieser Browser kann keine Benachrichtigungen empfangen.</p>`;
+  else if (perm === "denied") device = `<p class="small" style="margin:0"><b>Benachrichtigungen sind blockiert.</b> Erlaube sie in den Einstellungen des Handys bei dieser App bzw. Webseite unter „Mitteilungen“ und lade die App neu.</p>`;
+  else device = `<div class="row"><span class="grow"><b>${ON.pushOn ? "Auf diesem Gerät an" : "Auf diesem Gerät aus"}</b></span><button class="btn btn-sm ${ON.pushOn ? "" : "btn-green"}" data-act="${ON.pushOn ? "pushOff" : "pushOn"}">${ON.pushOn ? "Ausschalten" : "Einschalten"}</button></div>
+      ${ON.pushOn ? `<div class="row"><button class="btn btn-sm btn-quiet" data-act="pushTest">Test-Nachricht schicken</button></div>` : ""}`;
+  return `<section class="panel"><h2 class="h3">Benachrichtigungen</h2>${device}
+    <div class="opt"><span class="opt-label">Erinnerung ans Adventstürchen</span><div class="seg">${[["on", "An"], ["off", "Aus"]].map(([k, l]) => `<button class="${(me.remind_on ? "on" : "off") === k ? "on" : ""}" data-act="remindOn" data-v="${k}">${l}</button>`).join("")}</div></div>
+    ${me.remind_on ? `<div class="opt"><span class="opt-label">Uhrzeit</span><div class="stepper"><button data-act="remindHour" data-step="-1" ${me.remind_hour <= 6 ? "disabled" : ""} aria-label="früher">−</button><output class="num">${me.remind_hour}:00</output><button data-act="remindHour" data-step="1" ${me.remind_hour >= 23 ? "disabled" : ""} aria-label="später">+</button></div></div>` : ""}
+    <p class="muted small" style="margin:0">Die Erinnerung kommt nur im Dezember und nur, wenn du das Türchen des Tages noch nicht gespielt hast. In der App siehst du es zusätzlich oben auf der Startseite.</p></section>`;
+}
+function adminPanel(){
+  if (!isAdmin()) return "";
+  const rows = ON.profiles.map(a => {
+    const self = a.id === ON.me.id;
+    return `<div class="li"><div class="grow"><div class="t">${esc(a.username)}${a.is_admin ? ' <span class="pill">Admin</span>' : ""}${a.blocked ? ' <span class="pill warn">gesperrt</span>' : ""}</div>
+      <div class="s">${a.player_id ? "Spieler: " + esc(pname(a.player_id)) : "ohne Spielerprofil"} · seit ${fmtDate(new Date(a.created_at).getTime())}</div>
+      ${UI.admPw === a.id ? `<div class="row"><input class="field" id="adm-pw" placeholder="Neues Passwort" autocomplete="off" maxlength="72"><button class="btn btn-sm btn-green" data-act="admPwSave" data-v="${a.id}">Setzen</button></div>` : ""}</div>
+      ${self ? "" : `<div class="stack" style="gap:6px;min-width:0"><button class="btn btn-sm" data-act="admBlock" data-v="${a.id}">${a.blocked ? "Entsperren" : "Sperren"}</button><button class="btn btn-sm btn-quiet" data-act="admPw" data-v="${a.id}">Passwort</button>
+        <button class="btn btn-sm btn-quiet" data-act="admAdmin" data-v="${a.id}">${a.is_admin ? "Kein Admin" : "Admin machen"}</button>${delBtn("U", a.id)}</div>`}</div>`;
+  }).join("");
+  return `<section class="panel"><h2 class="h3">Admin</h2>
+    <div class="opt"><span class="opt-label">Einladungscode</span><div class="row"><b class="grow num">${UI.invite ? esc(UI.invite) : "…"}</b><button class="btn btn-sm" data-act="admCodeShow">${UI.invite ? "Neu laden" : "Anzeigen"}</button></div>
+      <div class="row" data-form="code"><input class="field" id="adm-code" placeholder="Neuer Code (mind. 6 Zeichen)" autocomplete="off" maxlength="40"><button class="btn btn-sm" data-act="admCodeSet">Ändern</button></div></div>
+    <p class="muted small" style="margin:0">Mit dem Code kann sich jeder ein Konto anlegen. Bestehende Konten bleiben, wenn du ihn änderst.</p>
+    <div class="opt"><span class="opt-label">Nachricht an alle (Push)</span><div class="stack" style="gap:6px"><input class="field" id="adm-title" placeholder="Titel, z. B. Türchen 12 ist offen" maxlength="100"><input class="field" id="adm-body" placeholder="Text (optional)" maxlength="300"><button class="btn btn-sm" data-act="admNotify">Senden</button></div></div>
+    <div class="opt-label">Konten (${ON.profiles.length})</div><div class="list">${rows}</div>
+    <p class="muted small" style="margin:0">Als Admin kannst du außerdem alle Spiele löschen (Statistik → Letzte Spiele) und im Adventskalender Challenges tauschen und Versuche löschen.</p></section>`;
+}
+/* backup files and data from before the online version: players with the same name are merged */
+function importData(d){
+  const live = players(), map = {};
+  for (const p of d.players || []) { if (p.deleted) continue; const twin = live.find(q => q.id !== p.id && q.name.trim().toLowerCase() === String(p.name).trim().toLowerCase()); if (twin) map[p.id] = twin.id; }
+  const remap = v => typeof v === "string" ? (map[v] || v) : Array.isArray(v) ? v.map(remap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [map[k] || k, remap(x)])) : v;
+  const now = Date.now(), fresh = o => ({...o, updatedAt: Math.max(o.updatedAt || 0, 1)});
+  const pl = (d.players || []).filter(p => !map[p.id]).map(fresh);
+  const hi = (d.history || []).map(h => fresh(remap(h))), to = (d.tournaments || []).map(t => fresh(remap(t)));
+  const before = liveHistory().length;
+  S.players = mergeList(S.players, pl)[0]; S.history = mergeList(S.history, hi)[0]; S.tournaments = mergeList(S.tournaments, to)[0];
+  if (d.wg && (!S.wg || !S.wg.updatedAt)) S.wg = {...remap(d.wg), updatedAt: now};
+  save();
+  return {games: liveHistory().length - before, merged: Object.keys(map).length};
+}
+const legacyData = () => { if (!ONLINE) return null; const d = lsGet("oche.data.v1"); return d && !lsGet("bd.legacyDone") && ((d.history || []).some(h => !h.deleted) || (d.players || []).some(p => !p.deleted)) ? d : null; };
+function legacyPanel(){
+  const d = legacyData(); if (!d) return "";
+  const g = d.history.filter(h => !h.deleted && h.res).length, p = d.players.filter(x => !x.deleted).length;
+  return `<section class="panel"><h2 class="h3">Daten von vorher</h2><p class="muted small" style="margin:0">Auf diesem Gerät liegen noch ${p} Spieler und ${g} Spiele aus der Zeit vor der Online-Version. Beim Hochladen werden Spieler mit gleichem Namen zusammengeführt. Spiele, die schon online sind, kommen nicht doppelt.</p>
+    <div class="row"><button class="btn btn-green" data-act="legacyUp">Hochladen</button>${UI.armed === "legacy:1" ? `<button class="btn btn-primary" data-act="legacyDrop">Wirklich verwerfen?</button>` : `<button class="btn btn-quiet" data-act="legacyDropAsk">Nicht hochladen</button>`}</div></section>`;
+}
+const canEditGame = h => !ONLINE || isAdmin() || !ON.owner["game:" + h.id] || ON.owner["game:" + h.id] === ON.me?.id;
+
+const ONLINE_ACT = {
+  authMode(){ readAuth(); UI.authMode = UI.authMode === "register" ? "login" : "register"; ON.authErr = ""; render(); },
+  async authLogin(){
+    const a = readAuth(); if (!a.name || !a.pw) { ON.authErr = "Bitte Benutzername und Passwort eingeben."; render(); return; }
+    ON.authBusy = true; ON.authErr = ""; render();
+    try { await doLogin(a.name, a.pw); } catch (e) { ON.auth = "login"; ON.authErr = errText(e); }
+    ON.authBusy = false; render();
+  },
+  async authRegister(){
+    const a = readAuth(); if (!a.name || !a.pw || !a.code) { ON.authErr = "Bitte alle drei Felder ausfüllen."; render(); return; }
+    ON.authBusy = true; ON.authErr = ""; render();
+    try { await accountCall({action: "register", username: a.name, password: a.pw, code: a.code}); await doLogin(a.name, a.pw); toast("Willkommen bei den Bierathleten!"); }
+    catch (e) { ON.auth = "login"; ON.authErr = errText(e); }
+    ON.authBusy = false; render();
+  },
+  logoutAsk(){ UI.armed = "logout:1"; render(); },
+  async logout(){
+    UI.armed = null;
+    if (ON.me && dirtyItems().length) { await onPush(); if (dirtyItems().length && UI.logoutForce !== true) { UI.logoutForce = true; toast("Noch nicht alles hochgeladen (keine Verbindung). Nochmal tippen, um trotzdem abzumelden."); UI.armed = "logout:1"; render(); return; } }
+    UI.logoutForce = false; await onLogout();
+  },
+  claimOpen(){ UI.claim = true; render(); },
+  async claim(el){ try { await rpc("claim_player", {p_player: el.dataset.v}); ON.me.player_id = el.dataset.v; saveOn(); loadProfiles(); UI.claim = false; prefs.claimSkip = true; lsSet(LS_PREFS, prefs); toast("Verknüpft mit " + pname(el.dataset.v)); render(); } catch (e) { toast(errText(e)); } },
+  async claimNew(){ const p = addPlayer(ON.me.username); if (!p) return; await onPush(); ACT.claim({dataset: {v: p.id}}); },
+  claimSkip(){ UI.claim = false; prefs.claimSkip = true; lsSet(LS_PREFS, prefs); render(); },
+  pwOpen(){ UI.pwOpen = true; render(); setTimeout(() => $("#pw-new")?.focus(), 0); },
+  async pwSave(){ const pw = $("#pw-new")?.value || ""; if (pw.length < 6) { toast("Mindestens 6 Zeichen"); return; }
+    const {error} = await ON.sb.auth.updateUser({password: pw}); if (error) { toast(errText(error)); return; } UI.pwOpen = false; toast("Passwort geändert"); render(); },
+  async pushOn(){
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { toast(perm === "denied" ? "Benachrichtigungen wurden blockiert." : "Nicht eingeschaltet."); render(); return; }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToBytes(PUSH_KEY)});
+      const ua = navigator.userAgent, device = (/iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Gerät") + (standaloneApp() ? " · App" : " · Browser");
+      await rpc("push_register", {p_endpoint: sub.endpoint, p_p256dh: bytesToB64u(sub.getKey("p256dh")), p_auth: bytesToB64u(sub.getKey("auth")), p_device: device});
+      ON.pushOn = true; toast("Benachrichtigungen eingeschaltet"); render();
+    } catch (e) { toast(errText(e)); }
+  },
+  async pushOff(){ await pushForget(); toast("Auf diesem Gerät ausgeschaltet"); render(); },
+  async pushTest(){ try { await rpc("push_test"); toast("Test-Nachricht ist unterwegs"); } catch (e) { toast(errText(e)); } },
+  async remindOn(el){ const on = el.dataset.v === "on"; try { await rpc("set_my_prefs", {p_remind_on: on, p_remind_hour: null}); ON.me.remind_on = on; saveOn(); render(); } catch (e) { toast(errText(e)); } },
+  async remindHour(el){ const h = Math.min(23, Math.max(6, ON.me.remind_hour + +el.dataset.step)); ON.me.remind_hour = h; render();
+    clearTimeout(UI.rhT); UI.rhT = setTimeout(async () => { try { await rpc("set_my_prefs", {p_remind_on: null, p_remind_hour: ON.me.remind_hour}); saveOn(); toast("Erinnerung um " + ON.me.remind_hour + ":00 Uhr"); } catch (e) { toast(errText(e)); } }, 700); },
+  async admCodeShow(){ try { UI.invite = await rpc("admin_invite_code"); render(); } catch (e) { toast(errText(e)); } },
+  async admCodeSet(){ const c = ($("#adm-code")?.value || "").trim(); try { await rpc("admin_set_invite_code", {p_code: c}); UI.invite = c; toast("Einladungscode geändert"); render(); } catch (e) { toast(errText(e)); } },
+  async admNotify(){ const t = ($("#adm-title")?.value || "").trim(), b = ($("#adm-body")?.value || "").trim(); if (!t) { toast("Titel fehlt"); return; }
+    try { const n = await rpc("admin_notify", {p_title: t, p_body: b}); toast(n ? `An ${n} ${n === 1 ? "Person" : "Personen"} gesendet` : "Noch niemand hat Benachrichtigungen eingeschaltet"); $("#adm-title").value = ""; $("#adm-body").value = ""; } catch (e) { toast(errText(e)); } },
+  async admBlock(el){ const a = ON.profiles.find(x => x.id === el.dataset.v); try { await rpc("admin_set_user", {p_user: a.id, p_blocked: !a.blocked, p_admin: null}); await loadProfiles(); render(); } catch (e) { toast(errText(e)); } },
+  async admAdmin(el){ const a = ON.profiles.find(x => x.id === el.dataset.v); try { await rpc("admin_set_user", {p_user: a.id, p_blocked: null, p_admin: !a.is_admin}); await loadProfiles(); render(); } catch (e) { toast(errText(e)); } },
+  admPw(el){ UI.admPw = UI.admPw === el.dataset.v ? null : el.dataset.v; render(); setTimeout(() => $("#adm-pw")?.focus(), 0); },
+  async admPwSave(el){ const pw = $("#adm-pw")?.value || ""; try { await accountCall({action: "reset_password", user_id: el.dataset.v, password: pw}); UI.admPw = null; toast("Neues Passwort gesetzt. Gib es der Person weiter."); render(); } catch (e) { toast(errText(e)); } },
+  async delU(el){ try { await accountCall({action: "delete_user", user_id: el.dataset.v}); await loadProfiles(); render(); } catch (e) { toast(errText(e)); } },
+  legacyUp(){ const d = legacyData(); if (!d) return; const r = importData(d); lsSet("bd.legacyDone", Date.now()); toast(`Hochgeladen: ${r.games} Spiele neu${r.merged ? `, ${r.merged} Spieler zusammengeführt` : ""}`); render(); },
+  legacyDropAsk(){ UI.armed = "legacy:1"; render(); },
+  legacyDrop(){ UI.armed = null; lsSet("bd.legacyDone", Date.now()); render(); },
+};
+
+/* ================= Adventskalender =================
+   One challenge per day from 1 to 24 December (German time). Doors open on their day and stay open
+   until 31 December, so a missed day can be made up, but nothing opens early. Every player profile
+   gets three attempts per door, the best one counts. Places per door: 3, 2 and 1 points. */
+const CH = {
+  s9:     {name: "Höchste Punktzahl nach 9 Darts", mode: "score", set: {rounds: 3, input: "visit"}, better: "hi", val: r => r.total, fmt: v => v + " Punkte", desc: "Drei Aufnahmen, so viele Punkte wie möglich. Zielen, wohin du willst."},
+  bull10: {name: "Bullseyes in 10 Aufnahmen", mode: "hits", set: {target: "bull50", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + (v === 1 ? " Bullseye" : " Bullseyes"), desc: "30 Darts aufs Bull. Es zählt nur das innere Bull (50)."},
+  co121:  {name: "121 auschecken", mode: "x01", set: {start: 121, outRule: "double", inRule: "straight", legs: 1, sets: 1, input: "visit", dblTrack: "no", maxDarts: 15}, better: "lo", val: r => r.legsWon ? r.bestLeg : 1000 + (r.rem ?? 121), fmt: v => v >= 1000 ? `nicht geschafft (Rest ${v - 1000})` : v + " Darts", desc: "121 mit Double Out in möglichst wenigen Darts. Nach 15 Darts ist der Versuch vorbei."},
+  atc:    {name: "Around the Clock", mode: "atc", set: {variant: "single", bull: "yes"}, better: "lo", val: r => r.done ? r.darts : null, fmt: v => v + " Darts", desc: "1 bis 20 der Reihe nach, zum Schluss das Bull. Jeder Ring zählt. Wenige Darts gewinnen."},
+  sbull:  {name: "Bull-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "bull", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "30 Darts aufs Bull. Single Bull (25) und Bullseye (50) zählen beide."},
+  sc10:   {name: "Score: 10 Aufnahmen", mode: "score", set: {rounds: 10, input: "visit"}, better: "hi", val: r => r.total, fmt: v => v + " Punkte", desc: "Zehn Aufnahmen, die Summe zählt. Ein guter Test für dein Scoring."},
+  bobs:   {name: "Bob's 27", mode: "bobs27", set: {}, better: "hi", val: r => r.score, fmt: v => v + " Punkte", desc: "Das Doppel-Training von D1 bis Bull. Wer auf null fällt, ist raus, die Punkte bis dahin zählen."},
+  t20:    {name: "T20-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "t20", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "30 Darts auf die Triple 20."},
+  sh7:    {name: "Shanghai, 7 Runden", mode: "shanghai", set: {rounds: 7}, better: "hi", val: r => r.shanghai ? 10000 + r.score : r.score, fmt: v => v >= 10000 ? `Shanghai! (${v - 10000})` : v + " Punkte", desc: "Zahlen 1 bis 7. Ein Shanghai (Single, Double und Triple in einer Aufnahme) schlägt alles."},
+  co501:  {name: "501 in möglichst wenigen Darts", mode: "x01", set: {start: 501, outRule: "double", inRule: "straight", legs: 1, sets: 1, input: "visit", dblTrack: "no", maxDarts: 60}, better: "lo", val: r => r.legsWon ? r.bestLeg : 1000 + (r.rem ?? 501), fmt: v => v >= 1000 ? `nicht geschafft (Rest ${v - 1000})` : v + " Darts", desc: "Ein Leg 501 Double Out. Nach 60 Darts ist Schluss, dann zählt der kleinste Rest."},
+  dbl10:  {name: "Doppel-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "dany", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "30 Darts auf beliebige Doppel, das Bullseye zählt mit."},
+  halve:  {name: "Halve-It", mode: "halveit", set: {}, better: "hi", val: r => r.score, fmt: v => v + " Punkte", desc: "15, 16, Doppel, 17, 18, Triple, 19, 20, Bull. Ein Fehlschlag halbiert die Punkte."},
+  crk:    {name: "Cricket allein", mode: "cricket", set: {variant: "standard", rounds: 0}, better: "lo", val: r => r.darts, fmt: v => v + " Darts", desc: "Alle sieben Felder (15 bis 20 und Bull) schließen. Wenige Darts gewinnen."},
+  ladder: {name: "Checkout-Leiter ab 61", mode: "c121", set: {start: 61, attempts: 5, input: "visit"}, better: "hi", val: r => r.succ * 1000 + (r.best || 0), fmt: v => `${Math.floor(v / 1000)} geschafft${v % 1000 ? ", bis " + (v % 1000) : ""}`, desc: "Fünf Versuche mit je 9 Darts. Start bei 61, jeder Erfolg erhöht das Ziel um eins."},
+  atcd:   {name: "Around the Clock: nur Doppel", mode: "atc", set: {variant: "double", bull: "yes"}, better: "lo", val: r => r.done ? r.darts : null, fmt: v => v + " Darts", desc: "D1 bis D20, zum Schluss das Bullseye. Nur der Doppelring zählt."},
+  t19:    {name: "T19-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "t19", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "30 Darts auf die Triple 19."},
+  co81:   {name: "81 auschecken", mode: "x01", set: {start: 81, outRule: "double", inRule: "straight", legs: 1, sets: 1, input: "visit", dblTrack: "no", maxDarts: 12}, better: "lo", val: r => r.legsWon ? r.bestLeg : 1000 + (r.rem ?? 81), fmt: v => v >= 1000 ? `nicht geschafft (Rest ${v - 1000})` : v + " Darts", desc: "81 mit Double Out in möglichst wenigen Darts. Nach 12 Darts ist Schluss."},
+  sc15:   {name: "Score: 15 Aufnahmen", mode: "score", set: {rounds: 15, input: "visit"}, better: "hi", val: r => r.total, fmt: v => v + " Punkte", desc: "45 Darts, die Summe zählt."},
+  d16:    {name: "D16-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "d16", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "Die Lieblingsdoppel der Profis: 30 Darts auf die D16."},
+  co301:  {name: "301 in möglichst wenigen Darts", mode: "x01", set: {start: 301, outRule: "double", inRule: "straight", legs: 1, sets: 1, input: "visit", dblTrack: "no", maxDarts: 45}, better: "lo", val: r => r.legsWon ? r.bestLeg : 1000 + (r.rem ?? 301), fmt: v => v >= 1000 ? `nicht geschafft (Rest ${v - 1000})` : v + " Darts", desc: "Ein Leg 301 Double Out. Nach 45 Darts ist Schluss."},
+  atct:   {name: "Around the Clock: nur Triple", mode: "atc", set: {variant: "triple", bull: "no"}, better: "lo", val: r => r.done ? r.darts : null, fmt: v => v + " Darts", desc: "T1 bis T20 der Reihe nach. Nur der Triplering zählt."},
+  sh20:   {name: "Shanghai, 20 Runden", mode: "shanghai", set: {rounds: 20}, better: "hi", val: r => r.shanghai ? 10000 + r.score : r.score, fmt: v => v >= 10000 ? `Shanghai! (${v - 10000})` : v + " Punkte", desc: "Die lange Version: Zahlen 1 bis 20."},
+  tri10:  {name: "Triple-Treffer in 10 Aufnahmen", mode: "hits", set: {target: "tany", rounds: 10}, better: "hi", val: r => r.hits, fmt: v => v + " Treffer", desc: "30 Darts, jedes Triple zählt."},
+  bull8:  {name: "Heiligabend: Bullseyes in 24 Darts", mode: "hits", set: {target: "bull50", rounds: 8}, better: "hi", val: r => r.hits, fmt: v => v + (v === 1 ? " Bullseye" : " Bullseyes"), desc: "24 Darts für den 24. Dezember. Nur das Bullseye zählt."},
+};
+Object.entries(CH).forEach(([k, c]) => c.key = k);
+const ADV_PLAN = [null, "s9", "bull10", "co121", "atc", "sbull", "sc10", "bobs", "t20", "sh7", "co501", "dbl10", "halve", "crk", "ladder", "atcd", "t19", "co81", "sc15", "d16", "co301", "atct", "sh20", "tri10", "bull8"];
+const DOOR_ORDER = [7, 18, 3, 12, 21, 9, 1, 15, 24, 5, 11, 20, 16, 2, 23, 8, 13, 4, 19, 10, 6, 22, 14, 17];
+function berlinDate(){ const s = new Intl.DateTimeFormat("en-CA", {timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date()); const [y, m, d] = s.split("-").map(Number); return {y, m, d}; }
+function advState(){
+  const {y, m, d} = berlinDate();
+  if (m === 12) return {year: y, open: Math.min(d, 24), play: true, today: d <= 24 ? d : 0};
+  return {year: m === 1 ? y - 1 : y, open: m === 1 ? 24 : 0, play: false, today: 0};
+}
+const advVisible = () => { const {m} = berlinDate(); return ONLINE && (m === 12 || m === 1 || isAdmin()); };
+const advCh = d => CH[(S.advent?.swaps || {})[d]] || CH[ADV_PLAN[d]];
+function advRecs(d, year){ return S.history.filter(h => !h.deleted && h.advent && h.advent.day === d && h.advent.year === year); }
+/* best value per player for one door, sorted, with places and points */
+function advBoard(d, year){
+  const ch = advCh(d), by = {};
+  for (const h of advRecs(d, year)) {
+    if (h.advent.key !== ch.key) continue;
+    const pid = h.advent.pid, e = by[pid] ||= {pid, tries: 0, best: null, vals: []};
+    e.tries++;
+    const v = h.res && h.res[pid] ? ch.val(h.res[pid]) : null;
+    e.vals.push(v);
+    if (v != null && (e.best == null || (ch.better === "hi" ? v > e.best : v < e.best))) e.best = v;
+  }
+  const list = Object.values(by).filter(e => players().some(p => p.id === e.pid));
+  const scored = list.filter(e => e.best != null).sort((a, b) => ch.better === "hi" ? b.best - a.best : a.best - b.best);
+  scored.forEach((e, i) => { e.place = i && scored[i - 1].best === e.best ? scored[i - 1].place : i + 1; e.pts = e.place <= 3 ? 4 - e.place : 0; });
+  return [...scored, ...list.filter(e => e.best == null).map(e => ({...e, place: null, pts: 0}))];
+}
+function advTotals(year, upto){
+  const t = {};
+  for (let d = 1; d <= upto; d++) for (const e of advBoard(d, year)) { const x = t[e.pid] ||= {pid: e.pid, pts: 0, wins: 0, doors: 0}; x.pts += e.pts; x.doors++; if (e.place === 1) x.wins++; }
+  const list = Object.values(t).sort((a, b) => b.pts - a.pts || b.wins - a.wins || b.doors - a.doors);
+  list.forEach((e, i) => e.place = i && list[i - 1].pts === e.pts && list[i - 1].wins === e.wins ? list[i - 1].place : i + 1);
+  return list;
+}
+const advTries = (d, year, pid) => advRecs(d, year).filter(h => h.advent.pid === pid && h.advent.key === advCh(d).key).length;
+const advTodo = () => { const st = advState(), me = myPid(); return st.play && st.today && me && advTries(st.today, st.year, me) === 0 ? st.today : 0; };
+function advBanner(){
+  if (!advVisible()) return "";
+  const d = advTodo();
+  if (!d) return "";
+  return `<button class="advbanner" data-act="openDoor" data-v="${d}"><span class="adv-num">${d}</span><span class="grow"><b>Türchen ${d} ist offen</b><span class="small">${esc(advCh(d).name)} · du hast noch nicht gespielt</span></span><span aria-hidden="true">›</span></button>`;
+}
+function viewAdvent(){
+  const st = advState(), me = myPid();
+  const doors = DOOR_ORDER.map(d => {
+    const locked = d > st.open, mine = me ? advBoard(d, st.year).find(e => e.pid === me) : null;
+    const cls = locked ? "locked" : d === st.today ? "today" : mine ? "done" : "open";
+    const sub = locked ? "🔒" : mine ? (mine.place ? mine.place + ". Platz" : "gespielt") : d === st.today ? "heute" : "offen";
+    return `<button class="door ${cls}" ${locked && !isAdmin() ? "disabled" : `data-act="openDoor" data-v="${d}"`} aria-label="Türchen ${d}"><span class="dn">${d}</span><span class="ds">${sub}</span></button>`;
+  }).join("");
+  const tot = advTotals(st.year, Math.max(st.open, 0));
+  const table = tot.length ? `<div class="tbl-scroll"><table class="tbl num"><thead><tr><th>Platz</th><th>Spieler</th><th>Punkte</th><th>Siege</th><th>Türchen</th></tr></thead><tbody>
+    ${tot.map(e => `<tr class="${e.pid === me ? "me" : ""}"><td>${e.place}.</td><td>${esc(pname(e.pid))}</td><td><b>${e.pts}</b></td><td>${e.wins}</td><td>${e.doors}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Noch hat niemand ein Türchen gespielt.</div>`;
+  return `<div><h1 class="h1">Adventskalender ${st.year}</h1><p class="lead">Jeden Tag eine neue Challenge. Verpasste Türchen kannst du bis Silvester nachholen, vorher öffnen geht nicht. ${st.play ? "" : st.open ? "Der Kalender ist vorbei, hier steht das Endergebnis." : "Im Dezember geht es los."}</p></div>
+    <div class="doors">${doors}</div>
+    <section class="panel"><h2 class="h3">Gesamtwertung</h2>${table}<p class="muted small" style="margin:0">Pro Türchen bekommt der 1. Platz 3 Punkte, der 2. Platz 2 und der 3. Platz 1. Bei Gleichstand gibt es für beide dieselben Punkte. Bei gleicher Punktzahl entscheiden die Türchen-Siege.</p></section>`;
+}
+function viewDoor(){
+  const st = advState(), d = UI.door, ch = advCh(d), me = myPid();
+  if (d > st.open && !isAdmin()) { UI.view = "advent"; return viewAdvent(); }
+  const ps = players();
+  if (!UI.advPid || !ps.some(p => p.id === UI.advPid)) UI.advPid = me || ps[0]?.id;
+  const pid = UI.advPid, tries = pid ? advTries(d, st.year, pid) : 0, board = advBoard(d, st.year);
+  const own = advRecs(d, st.year).filter(h => h.advent.pid === pid && h.advent.key === ch.key).sort((a, b) => a.date - b.date);
+  const canPlay = st.play && d <= st.open && pid && tries < 3;
+  const chips = ps.map(p => `<button class="chip ${p.id === pid ? "on c1" : ""}" data-act="advPid" data-v="${p.id}" aria-pressed="${p.id === pid}">${esc(p.name)}${p.id === me ? " (du)" : ""}</button>`).join("");
+  const rows = board.map(e => `<tr class="${e.pid === me ? "me" : ""}"><td>${e.place ? e.place + "." : "–"}</td><td>${esc(pname(e.pid))}</td><td>${e.best != null ? esc(ch.fmt(e.best)) : "–"}</td><td>${e.tries}/3</td><td><b>${e.pts}</b></td></tr>`).join("");
+  const adm = isAdmin() ? `<section class="panel tight"><h2 class="h3">Admin</h2>
+      <div class="opt"><span class="opt-label">Challenge für dieses Türchen</span><select class="field" data-change="advSwap">${Object.values(CH).map(c => `<option value="${c.key}" ${c.key === ch.key ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+      <p class="muted small" style="margin:0">Nach einem Tausch zählen nur Versuche der neuen Challenge.</p>
+      ${advRecs(d, st.year).length ? `<div class="opt-label">Alle Versuche</div><div class="list">${advRecs(d, st.year).sort((a, b) => b.date - a.date).map(h => `<div class="li"><div class="grow"><div class="t">${esc(pname(h.advent.pid))}: ${h.res ? esc(CH[h.advent.key] ? CH[h.advent.key].fmt(CH[h.advent.key].val(h.res[h.advent.pid]) ?? 0) : "") : "abgebrochen"}</div><div class="s">${esc(CH[h.advent.key]?.name || "")} · ${fmtDate(h.date)}</div></div>${delBtn("H", h.id)}</div>`).join("")}</div>` : ""}</section>` : "";
+  return `<div class="shead"><button class="btn btn-quiet btn-sm" data-act="go" data-v="advent" aria-label="Zurück">←</button><h1 class="h1">Türchen ${d}</h1></div>
+    <section class="panel"><h2 class="h2" style="margin:0">${esc(ch.name)}</h2><p style="margin:0">${esc(ch.desc)}</p>
+      <p class="muted small" style="margin:0">${ch.better === "hi" ? "Mehr ist besser." : "Weniger ist besser."} Drei Versuche pro Spieler, der beste zählt. Ein abgebrochener Versuch zählt als Versuch.</p></section>
+    <section class="panel tight"><h2 class="h3">Wer spielt?</h2><div class="chips">${chips}</div>
+      ${own.length ? `<div class="small">${own.map((h, i) => `Versuch ${i + 1}: <b>${h.res && h.res[pid] && ch.val(h.res[pid]) != null ? esc(ch.fmt(ch.val(h.res[pid]))) : h.res ? "nicht geschafft" : "abgebrochen"}</b>`).join(" · ")}</div>` : ""}
+      <button class="btn btn-primary btn-lg" data-act="advStart" ${canPlay ? "" : "disabled"}>${!st.play ? "Kalender ist geschlossen" : tries >= 3 ? "Alle 3 Versuche gespielt" : `Versuch ${tries + 1} von 3 starten`}</button></section>
+    <section class="panel"><h2 class="h3">Wertung Türchen ${d}</h2>${rows ? `<div class="tbl-scroll"><table class="tbl num"><thead><tr><th>Platz</th><th>Spieler</th><th>Bestwert</th><th>Versuche</th><th>Punkte</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">Noch keine Versuche. Sei der Erste!</div>`}</section>
+    ${adm}
+    <details class="panel rules"><summary>So wird gespielt: ${esc(MODES[ch.mode].name)}</summary><div class="rtext">${RULES[ch.mode]}</div></details>`;
+}
+function advStartGame(d, pid){
+  const st = advState(), ch = advCh(d);
+  if (!st.play || d > st.open || advTries(d, st.year, pid) >= 3) { toast("Für dieses Türchen sind keine Versuche mehr frei."); return; }
+  const settings = {...DEFAULTS[ch.mode], ...ch.set, startMode: "order", ranks: "no", cam: (prefs.setup?.[ch.mode]?.cam) || "off"};
+  if (settings.input && (prefs.setup?.[ch.mode]?.input)) settings.input = prefs.setup[ch.mode].input;
+  const t = Date.now(), adv = {day: d, key: ch.key, year: st.year, pid};
+  const rec = {id: uid(), mode: ch.mode, date: t, updatedAt: t, settings, pids: [pid], names: [pname(pid)], advent: adv, res: null, aborted: true};
+  S.history.push(rec); save();
+  startGame(ch.mode, settings, [pid]);
+  G.advent = {...adv, rec: rec.id}; persistGame(); render();
+}
+function advFinishBlock(){
+  const a = G.advent, ch = CH[a.key], st = advState();
+  const rec = S.history.find(h => h.id === a.rec), v = rec?.res?.[a.pid] ? ch.val(rec.res[a.pid]) : null;
+  const e = advBoard(a.day, a.year).find(x => x.pid === a.pid), tries = advTries(a.day, a.year, a.pid);
+  return `<div class="tally"><div class="tally-head"><span>Türchen ${a.day} · Versuch ${tries}/3</span><b>${v != null ? esc(ch.fmt(v)) : "nicht geschafft"}</b></div>
+    <div class="small muted">${e && e.best != null ? `Dein Bestwert: ${esc(ch.fmt(e.best))} · aktuell Platz ${e.place}` : "Noch kein gültiges Ergebnis"}</div></div>
+    <div class="stack">${st.play && tries < 3 ? `<button class="btn btn-green btn-lg" data-act="advAgain">Nächster Versuch (${tries + 1}/3)</button>` : ""}<button class="btn btn-lg" data-act="advBack">Zum Türchen</button>
+    <button class="btn btn-quiet" data-act="undo">Letzten Wurf zurücknehmen</button></div>`;
+}
+const ADVENT_ACT = {
+  openDoor(el){ UI.door = +el.dataset.v; UI.view = "adoor"; window.scrollTo(0, 0); render(); },
+  advPid(el){ UI.advPid = el.dataset.v; render(); },
+  advStart(){ advStartGame(UI.door, UI.advPid); },
+  advAgain(){ const a = G.advent; G = null; persistGame(); UI.modal = null; advStartGame(a.day, a.pid); },
+  advBack(){ const a = G.advent; G = null; persistGame(); UI.modal = null; UI.door = a.day; UI.view = "adoor"; keepAwake(false); window.scrollTo(0, 0); render(); },
+};
+const ADVENT_CHANGE = {
+  advSwap(el){ const d = UI.door; S.advent = {...(S.advent || {}), swaps: {...(S.advent?.swaps || {}), [d]: el.value}, updatedAt: Date.now()}; save(); toast("Challenge geändert"); render(); },
+};
+Object.assign(ACT, ONLINE_ACT, ADVENT_ACT);
+document.addEventListener("change", ev => { const k = ev.target.dataset?.change; if (k && ADVENT_CHANGE[k]) ADVENT_CHANGE[k](ev.target); });
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter") return;
+  const box = ev.target.closest && ev.target.closest("[data-form]"); if (!box) return;
+  const f = box.dataset.form;
+  if (f === "auth") { ev.preventDefault(); const next = ev.target.id === "au-name" ? "#au-pw" : ev.target.id === "au-pw" && UI.authMode === "register" ? "#au-code" : null; if (next) $(next)?.focus(); else ACT[UI.authMode === "register" ? "authRegister" : "authLogin"](); }
+  else if (f === "pw") { ev.preventDefault(); ACT.pwSave(); }
+  else if (f === "code") { ev.preventDefault(); ACT.admCodeSet(); }
+});
+navigator.serviceWorker?.addEventListener?.("message", ev => { if (ev.data?.type === "open") { const v = new URL(ev.data.url, location.href).searchParams.get("view"); if (v === "advent" && ON.me && UI.view !== "game") { UI.view = "advent"; render(); } } });
+
 /* ================= Boot ================= */
 function start(){
   applyTheme();
   if (G && (G.finished || !G.ranks)) { G = null; persistGame(); }
+  if (window.BIERDARTS_CONFIG && new URLSearchParams(location.search).get("view") === "advent") UI.view = "advent";
   render();
-  initSync();
+  if (ONLINE) { onBoot(); initSync(); } else initSync();
 }
 window.claude?.hot?.snapshot?.(() => ({view: UI.view === "bulloff" ? "play" : UI.view, tId: UI.tId}));
 if (window.claude?.hot?.ready) window.claude.hot.ready(d => { if (d && d.view) { UI.view = d.view; UI.tId = d.tId; } start(); });

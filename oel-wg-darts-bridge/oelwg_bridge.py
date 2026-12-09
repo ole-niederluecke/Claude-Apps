@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Öl WG Darts Bridge
+Bierathleten Darts-Brücke
 ==================
 Runs on the Mac next to Autodarts Desktop.
 
-* Serves the Öl WG Darts Trainer app in your home network
+* Serves the Bierathleten Darts Trainer app in your home network
   (on the Mac: http://localhost:8080, on a phone: http://<Mac-IP>:8080).
 * Passes the darts that Autodarts detects to the app
   (it reads the Board Manager of Autodarts Desktop at http://localhost:3180).
@@ -161,7 +161,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     global ARGS
-    p = argparse.ArgumentParser(description="Öl WG Darts Bridge")
+    p = argparse.ArgumentParser(description="Bierathleten Darts-Brücke")
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--board", default="http://localhost:3180")
     p.add_argument("--data", default=DEFAULT_DATA)
@@ -176,7 +176,7 @@ def main():
         sys.exit("Port %d ist belegt. Läuft die Brücke schon? Sonst mit --port 8081 starten." % ARGS.port)
     ip = local_ip()
     print("")
-    print("  Öl WG Darts Bridge läuft")
+    print("  Bierathleten Darts-Brücke läuft")
     print("  ------------------------")
     print("  Auf diesem Mac:   http://localhost:%d" % ARGS.port)
     print("  Auf dem Handy:    http://%s:%d   (gleiches WLAN)" % (ip, ARGS.port))
