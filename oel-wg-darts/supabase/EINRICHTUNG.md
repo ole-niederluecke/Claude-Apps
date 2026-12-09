@@ -2,7 +2,7 @@
 
 Ist schon alles eingerichtet (Projekt `bierathleten-darts`, Frankfurt). Diese Dateien sind die Grundlage, falls man es neu aufsetzen muss.
 
-1. **SQL Editor:** `01_schema.sql`, danach `02_push.sql` ausführen. Beide dürfen beliebig oft laufen.
+1. **SQL Editor:** `01_schema.sql`, danach `02_push.sql` und `03_haertung.sql` ausführen. Alle dürfen beliebig oft laufen.
 2. **Edge Functions** bereitstellen, beide mit **„Verify JWT“ aus** (sie prüfen selbst):
    - `account`: Registrierung mit Einladungscode, Passwort zurücksetzen und Konto löschen durch Admins.
    - `send-push`: verschickt Benachrichtigungen.

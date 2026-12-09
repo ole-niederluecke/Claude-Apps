@@ -33,8 +33,20 @@ Deno.serve(async (req) => {
     const name = String(b.username || "").trim(), pw = String(b.password || ""), code = String(b.code || "").trim();
     if (!USER.test(name)) return out({ error: "Der Benutzername braucht 2 bis 24 Zeichen: Buchstaben, Zahlen, Punkt, Strich oder Unterstrich." }, 400);
     if (pw.length < 6 || pw.length > 72) return out({ error: "Das Passwort braucht mindestens 6 Zeichen." }, 400);
+    // Bremse gegen Durchprobieren: höchstens 8 falsche Codes pro Adresse und 40 insgesamt in 15 Minuten
+    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 64) || "?";
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const [{ count: mine }, { count: all }] = await Promise.all([
+      sb.from("register_attempts").select("ip", { count: "exact", head: true }).eq("ip", ip).gte("at", since),
+      sb.from("register_attempts").select("ip", { count: "exact", head: true }).gte("at", since),
+    ]);
+    if ((mine ?? 0) >= 8 || (all ?? 0) >= 40) return out({ error: "Zu viele Versuche. Bitte in 15 Minuten nochmal probieren." }, 429);
     const { data: st } = await sb.from("app_settings").select("invite_code").eq("id", 1).maybeSingle();
-    if (!st || !same(code.toLowerCase(), String(st.invite_code).toLowerCase())) { await sleep(1200); return out({ error: "Der Einladungscode stimmt nicht." }, 403); }
+    if (!st || !same(code.toLowerCase(), String(st.invite_code).toLowerCase())) {
+      await sb.from("register_attempts").insert({ ip });
+      await sleep(1200);
+      return out({ error: "Der Einladungscode stimmt nicht." }, 403);
+    }
     const { data: taken } = await sb.from("profiles").select("id").ilike("username", name.replace(/[%_\\]/g, "\\$&")).limit(1);
     if (taken && taken.length) return out({ error: "Diesen Benutzernamen gibt es schon." }, 409);
     const { data: u, error } = await sb.auth.admin.createUser({ email: loginEmail(name), password: pw, email_confirm: true, user_metadata: { username: name } });
