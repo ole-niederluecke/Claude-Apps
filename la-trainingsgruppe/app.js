@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "13.12.2026 · 1";   // muss mit "version" in version.json übereinstimmen
+const VERSION = "13.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
 const REQUIRED_SQL = 14;
 const APP_ID = "la-trainingsgruppe";

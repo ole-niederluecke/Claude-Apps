@@ -1,6 +1,7 @@
 {
-  "version": "13.12.2026 · 1",
+  "version": "13.12.2026 · 2",
   "notes": [
-    "Verletzungen lassen sich jetzt bearbeiten (Stift neben dem Eintrag): Zeitraum, Bemerkung und ob Training und Tests angerechnet werden"
+    "Handy: die App zoomt beim Antippen von Eingabefeldern nicht mehr hinein und verrutscht nicht mehr seitlich",
+    "Verletzungen lassen sich bearbeiten (Stift neben dem Eintrag): Zeitraum, Bemerkung und ob Training und Tests angerechnet werden"
   ]
 }

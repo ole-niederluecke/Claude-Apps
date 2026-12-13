@@ -135,14 +135,14 @@ input[readonly]{background:var(--surface-2);color:var(--muted)}
 .opt b{display:block}
 .opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
 
-.setrow{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.setrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 16px;border-top:1px solid var(--line)}
 .setrow:first-child{border-top:0}
 .setrow .grow{flex:1;min-width:0}
 
 .notice{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--fg);color:var(--fg);margin-bottom:12px}
 .notice .grow{flex:1}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-width:0;overflow-wrap:anywhere;hyphens:auto}
 .stat b{display:block;font:700 1.7rem/1 var(--display)}
 .stat span{font-size:.75rem;color:var(--muted)}
 .soon li{padding:6px 0;color:var(--muted)}
@@ -467,6 +467,14 @@ details.daycard[open] .daycount{display:none}
 .rank{flex:none;width:22px;text-align:center;font:700 1.1rem/1 var(--display);color:var(--muted)}
 .chip.feel{text-transform:none;letter-spacing:0}
 .chip.feel.f1,.chip.feel.f2{background:var(--danger-soft);color:var(--danger)}.chip.feel.f4,.chip.feel.f5{background:var(--ok-soft);color:var(--ok)}
+/* Handy: nie seitlich verrutschen, nie automatisch hineinzoomen.
+   iOS zoomt beim Antippen eines Feldes hinein, wenn dessen Schrift kleiner als 16 px ist, und zoomt nicht zurück. */
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:max(16px,1em)!important}
+html,body{overflow-x:clip;max-width:100%}
+/* Umschaltleisten: zu viele oder zu lange Knöpfe scrollen innerhalb der Leiste statt die Seite zu verbreitern */
+.seg{overflow-x:auto;scrollbar-width:none;max-width:100%}.seg::-webkit-scrollbar{display:none}
+.seg button,.segopt{min-width:max-content}
+@media (max-width:380px){.seg button,.segopt span{padding:0 7px;font-size:.82rem}}
 </style>
 </head>
 <body class="no-nav">
