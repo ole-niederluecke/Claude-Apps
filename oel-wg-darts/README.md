@@ -15,3 +15,4 @@ Darts-Zähler und Trainings-App: X01, Cricket, Trainingsspiele, Turniere (K.-o.,
 | `vendor/` | Supabase-Bibliothek |
 | `supabase/` | Datenbank (SQL) und Edge Functions |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | App-Symbol und Installation |
+| `version_erhoehen.py` | Nach jeder Änderung an `index.html` ausführen: erhöht Version und Cache-Namen, berechnet die Prüfsummen der Content-Security-Policy neu und aktualisiert die Darts-Brücke |
