@@ -47,7 +47,7 @@
     --ph1:#3987e5; --ph2:#199e70; --ph3:#9085e9; --ph4:#0ca30c; --tw:#c98500; --wk:#d95926;
     --field:#8C8C8C; color-scheme:dark;
 }
-html{font-size:16px} html[data-text="large"]{font-size:18.5px}
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%} html[data-text="large"]{font-size:18.5px}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--fg);font:400 .95rem/1.5 var(--body);-webkit-tap-highlight-color:transparent;
@@ -135,14 +135,14 @@ input[readonly]{background:var(--surface-2);color:var(--muted)}
 .opt b{display:block}
 .opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
 
-.setrow{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.setrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 16px;border-top:1px solid var(--line)}
 .setrow:first-child{border-top:0}
 .setrow .grow{flex:1;min-width:0}
 
 .notice{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--fg);color:var(--fg);margin-bottom:12px}
 .notice .grow{flex:1}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-width:0;overflow-wrap:anywhere;hyphens:auto}
 .stat b{display:block;font:700 1.7rem/1 var(--display)}
 .stat span{font-size:.75rem;color:var(--muted)}
 .soon li{padding:6px 0;color:var(--muted)}
@@ -380,7 +380,7 @@ svg.chart .pt:hover .dot,svg.chart .pt:focus .dot{r:6}
 .segopt input:focus-visible + span{outline:2px solid var(--accent)}
 .checks{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
 .checks input{accent-color:var(--accent);width:17px;height:17px;vertical-align:-3px}
-.injrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.injrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .injform{margin-top:12px}
 /* Saison */
 .kind{flex:none;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 6px;border-radius:6px;background:var(--surface-2);color:var(--muted);min-width:74px;text-align:center}
@@ -467,6 +467,14 @@ details.daycard[open] .daycount{display:none}
 .rank{flex:none;width:22px;text-align:center;font:700 1.1rem/1 var(--display);color:var(--muted)}
 .chip.feel{text-transform:none;letter-spacing:0}
 .chip.feel.f1,.chip.feel.f2{background:var(--danger-soft);color:var(--danger)}.chip.feel.f4,.chip.feel.f5{background:var(--ok-soft);color:var(--ok)}
+/* Handy: nie seitlich verrutschen, nie automatisch hineinzoomen.
+   iOS zoomt beim Antippen eines Feldes hinein, wenn dessen Schrift kleiner als 16 px ist, und zoomt nicht zurück. */
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:max(16px,1em)!important}
+html,body{overflow-x:clip;max-width:100%}
+/* Umschaltleisten: zu viele oder zu lange Knöpfe scrollen innerhalb der Leiste statt die Seite zu verbreitern */
+.seg{overflow-x:auto;scrollbar-width:none;max-width:100%}.seg::-webkit-scrollbar{display:none}
+.seg button,.segopt{min-width:max-content}
+@media (max-width:380px){.seg button,.segopt span{padding:0 7px;font-size:.82rem}}
 </style>
 </head>
 <body class="no-nav">
