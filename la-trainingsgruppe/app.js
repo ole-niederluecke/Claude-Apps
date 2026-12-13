@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "04.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
+const VERSION = "13.12.2026 · 1";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
 const REQUIRED_SQL = 14;
 const APP_ID = "la-trainingsgruppe";
@@ -2447,15 +2447,27 @@ function athleteSheet(u) {
       <div class="btns"><button class="btn sm ghost">Speichern</button></div></form>
     <div class="card"><div class="small muted" style="margin-bottom:6px">Verletzungen / Pausen</div>
       ${inj.map(i => `<div class="injrow"><span class="grow"><b>${dm(i.start_date)} – ${i.end_date ? dm(i.end_date) : "heute"}</b>${!i.end_date ? ' <span class="chip off">aktuell</span>' : ""}<span class="small muted" style="display:block">${esc(i.note || "")}${[i.exclude_attendance && "Training", i.exclude_tests && "Tests"].filter(Boolean).length ? " · befreit von: " + [i.exclude_attendance && "Training", i.exclude_tests && "Tests"].filter(Boolean).join(", ") : ""}</span></span>
-        ${!i.end_date ? `<button class="btn sm ghost" data-act="injEnd" data-id="${esc(i.id)}" data-uid="${esc(u)}">Wieder fit</button>` : ""}<button class="iconbtn" data-act="injDelete" data-id="${esc(i.id)}" data-uid="${esc(u)}" aria-label="Löschen">${ICON.trash}</button></div>`).join("") || `<p class="small muted">Keine.</p>`}
+        ${!i.end_date ? `<button class="btn sm ghost" data-act="injEnd" data-id="${esc(i.id)}" data-uid="${esc(u)}">Wieder fit</button>` : ""}<button class="iconbtn" data-act="injEdit" data-id="${esc(i.id)}" data-uid="${esc(u)}" aria-label="Bearbeiten" title="Bearbeiten">${ICON.edit}</button><button class="iconbtn" data-act="injDelete" data-id="${esc(i.id)}" data-uid="${esc(u)}" aria-label="Löschen">${ICON.trash}</button></div>`).join("") || `<p class="small muted">Keine.</p>`}
       <form data-form="injury" data-uid="${esc(u)}" class="injform"><div class="two"><label class="f"><span>Verletzt seit</span><input type="date" name="start" value="${todayIso()}" required></label>
         <label class="f"><span>Bis (optional)</span><input type="date" name="end"></label></div>
         <label class="f"><span>Bemerkung</span><input type="text" name="note" maxlength="300" placeholder="z. B. Muskelfaserriss, Reha"></label>
         <div class="checks"><label><input type="checkbox" name="att" checked> zählt nicht in die Trainingsbeteiligung</label><label><input type="checkbox" name="tests" checked> fehlende Tests nicht anrechnen</label></div>
-        <div class="btns"><button class="btn sm ghost">Verletzung eintragen</button></div></form></div>
+        <div class="btns"><button class="btn sm ghost">Neue Verletzung eintragen</button></div>
+        ${inj.length ? `<div class="hint">Eine bestehende Verletzung änderst du über den Stift daneben.</div>` : ""}</form></div>
     <div class="card flush"><div class="subhead">Tests</div>${testRows(u)}</div>
     ${myComps.length ? `<div class="card flush"><div class="subhead">Wettkämpfe</div>${myComps.map(c => `<div class="row"><span class="grow"><span class="name">${esc(c.discipline)} · ${esc(c.result)}</span><span class="meta">${esc(c.comp_name)} · ${fmtDay(c.comp_date)}</span></span></div>`).join("")}</div>` : ""}
     <div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`);
+}
+// Bestehende Verletzung ändern (Zeitraum, Bemerkung, ob Training/Tests angerechnet werden)
+function injurySheet(u, id) {
+  const i = S.injuries.find(x => x.id === id); if (!i) return athleteSheet(u);
+  sheet(`<h3>Verletzung bearbeiten</h3><p class="small muted">${esc((person(u) || {}).display_name || "")}</p>
+    <form data-form="injury" data-uid="${esc(u)}" data-id="${esc(i.id)}" class="injform">
+      <div class="two"><label class="f"><span>Verletzt seit</span><input type="date" name="start" value="${esc(i.start_date)}" required></label>
+      <label class="f"><span>Bis (leer = noch verletzt)</span><input type="date" name="end" value="${esc(i.end_date || "")}"></label></div>
+      <label class="f"><span>Bemerkung</span><input type="text" name="note" maxlength="300" value="${esc(i.note || "")}"></label>
+      <div class="checks"><label><input type="checkbox" name="att" ${i.exclude_attendance ? "checked" : ""}> zählt nicht in die Trainingsbeteiligung</label><label><input type="checkbox" name="tests" ${i.exclude_tests ? "checked" : ""}> fehlende Tests nicht anrechnen</label></div>
+      <div class="btns"><button type="button" class="btn ghost" data-act="athleteOpen" data-id="${esc(u)}">Abbrechen</button><button class="btn">Speichern</button></div></form>`);
 }
 function testTypeSheet(id) {
   const t = id ? testById(id) : { name: "", unit: "", category: "sprint", better: "lower", sides: false, entry: "self", note: "", active: true, sort_order: 0 };
@@ -2577,6 +2589,7 @@ const perfActions = {
     await quiet(busy(null, async () => { const inj = S.injuries.find(i => i.id === el.dataset.id), y = addDays(todayIso(), -1);
       await S.be.saveRow("injuries", { id: el.dataset.id, end_date: y < inj.start_date ? inj.start_date : y }); await reloadPerf(); render(); athleteSheet(el.dataset.uid); toast("Als wieder fit eingetragen"); }));
   },
+  injEdit(el) { injurySheet(el.dataset.uid, el.dataset.id); },
   async injDelete(el) {
     if (!await ask("Eintrag löschen?", "Die Verletzung wird aus dem Verlauf gelöscht.", "Löschen", true)) return athleteSheet(el.dataset.uid);
     await quiet(busy(null, async () => { await S.be.removeRow("injuries", el.dataset.id); await reloadPerf(); render(); athleteSheet(el.dataset.uid); }));
@@ -2696,8 +2709,10 @@ const perfForms = {
   async injury(f) {
     const u = f.dataset.uid;
     if (f.end.value && f.end.value < f.start.value) return toast("Das Ende liegt vor dem Beginn.", "error");
-    await S.be.saveRow("injuries", { user_id: u, start_date: f.start.value, end_date: f.end.value || null, note: f.note.value.trim(), exclude_attendance: f.att.checked, exclude_tests: f.tests.checked });
-    await reloadPerf(); render(); athleteSheet(u); toast("Verletzung eingetragen");
+    const row = { start_date: f.start.value, end_date: f.end.value || null, note: f.note.value.trim(), exclude_attendance: f.att.checked, exclude_tests: f.tests.checked };
+    if (f.dataset.id) row.id = f.dataset.id; else row.user_id = u;
+    await S.be.saveRow("injuries", row);
+    await reloadPerf(); render(); athleteSheet(u); toast(f.dataset.id ? "Verletzung gespeichert" : "Verletzung eingetragen");
   },
   async testType(f) {
     const row = { name: f.name.value.trim(), unit: f.unit.value.trim(), category: f.category.value, better: f.better.value, entry: f.entry.value, sides: f.sides.value === "true", note: f.note.value.trim(), active: f.active.checked };
