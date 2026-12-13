@@ -47,7 +47,7 @@
     --ph1:#3987e5; --ph2:#199e70; --ph3:#9085e9; --ph4:#0ca30c; --tw:#c98500; --wk:#d95926;
     --field:#8C8C8C; color-scheme:dark;
 }
-html{font-size:16px} html[data-text="large"]{font-size:18.5px}
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%} html[data-text="large"]{font-size:18.5px}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--fg);font:400 .95rem/1.5 var(--body);-webkit-tap-highlight-color:transparent;
@@ -380,7 +380,7 @@ svg.chart .pt:hover .dot,svg.chart .pt:focus .dot{r:6}
 .segopt input:focus-visible + span{outline:2px solid var(--accent)}
 .checks{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
 .checks input{accent-color:var(--accent);width:17px;height:17px;vertical-align:-3px}
-.injrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.injrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .injform{margin-top:12px}
 /* Saison */
 .kind{flex:none;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 6px;border-radius:6px;background:var(--surface-2);color:var(--muted);min-width:74px;text-align:center}
