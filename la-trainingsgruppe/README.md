@@ -31,7 +31,7 @@ App für die Leichtathletik-Trainingsgruppe des Leichtathletik-Teams DSHS Köln.
 | `vorlage/` | Excel-Vorlage für den Wochenplan (in der App herunterladbar) |
 | `version.json` | Aktuelle Version und 2–4 Stichpunkte, was neu ist. Bei jedem Update `version` gleich `VERSION` in `app.js` setzen: Die App zeigt dann „Neues Update verfügbar“ mit den Stichpunkten |
 | `config.js` | Verbindung zum Supabase-Projekt (URL und öffentlicher Schlüssel) |
-| `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v15.sql`) | Datenbank: Tabellen, Rechte-Regeln, Funktionen – einmal komplett ausführen, auch bei jedem Update |
+| `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v14.sql`) | Datenbank: Tabellen, Rechte-Regeln, Funktionen – einmal komplett ausführen, auch bei jedem Update |
 | `supabase/0X_….sql` | dasselbe nach Themen aufgeteilt (Quelle für `alles_in_einem_vNN.sql`) |
 | `vendor/` | Supabase-Bibliothek (lokal eingebunden) |
 | `sw.js` | Offline-Cache der App-Hülle |
@@ -40,7 +40,7 @@ App für die Leichtathletik-Trainingsgruppe des Leichtathletik-Teams DSHS Köln.
 ## Einrichtung
 
 ### 1. Datenbank (Supabase)
-Im Supabase-Projekt links **SQL Editor → New query** öffnen, den kompletten Inhalt von `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v15.sql`) einfügen und auf **Run** klicken. Fertig.
+Im Supabase-Projekt links **SQL Editor → New query** öffnen, den kompletten Inhalt von `supabase/alles_in_einem_vNN.sql` (aktuell `alles_in_einem_v14.sql`) einfügen und auf **Run** klicken. Fertig.
 
 Das gilt auch für **jedes Update**: Kommt eine neue Version, einfach wieder die Datei `alles_in_einem_vNN.sql` mit der neuen Nummer komplett ausführen, und zwar **vor** dem Mergen. Die Datei darf beliebig oft laufen. Vorhandene Daten, eigene Tests und Normen bleiben erhalten.
 
@@ -76,3 +76,13 @@ Einmalig nötig (ist für das aktuelle Projekt schon erledigt):
    - `vapid_subject`: die Adresse der App oder `mailto:` mit einer Kontaktadresse
 
 Der private Schlüssel gehört nie ins Repository. Fehlt etwas davon, sammelt die Datenbank die Nachrichten nur und verschickt nichts; die App läuft normal weiter.
+
+## Updates erst als Beta testen
+
+Größere Änderungen können zuerst als **Testversion** laufen, bevor sie alle bekommen:
+
+1. `la-trainingsgruppe/beta.sh start` kopiert die App nach `la-trainingsgruppe-beta/`. Neue Änderungen werden nur dort gemacht und per PR gemergt.
+2. Testen unter https://ole-niederluecke.github.io/Claude-Apps/la-trainingsgruppe-beta/ – nur ausgedachte Demo-Daten, eigener Speicher, keine Verbindung zur echten Datenbank. Die echte App bleibt unverändert.
+3. Passt alles: `la-trainingsgruppe/beta.sh uebernehmen` kopiert die Beta in die echte App und löscht den Beta-Ordner (eigener PR; vorher ggf. die neue SQL-Datei ausführen). Sonst `la-trainingsgruppe/beta.sh verwerfen`.
+
+Für Claude reicht ein Satz wie „Mach das bitte erst als Beta“.
