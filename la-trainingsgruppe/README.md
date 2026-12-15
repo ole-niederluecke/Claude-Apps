@@ -76,3 +76,13 @@ Einmalig nötig (ist für das aktuelle Projekt schon erledigt):
    - `vapid_subject`: die Adresse der App oder `mailto:` mit einer Kontaktadresse
 
 Der private Schlüssel gehört nie ins Repository. Fehlt etwas davon, sammelt die Datenbank die Nachrichten nur und verschickt nichts; die App läuft normal weiter.
+
+## Updates erst als Beta testen
+
+Größere Änderungen können zuerst als **Testversion** laufen, bevor sie alle bekommen:
+
+1. `la-trainingsgruppe/beta.sh start` kopiert die App nach `la-trainingsgruppe-beta/`. Neue Änderungen werden nur dort gemacht und per PR gemergt.
+2. Testen unter https://ole-niederluecke.github.io/Claude-Apps/la-trainingsgruppe-beta/ – nur ausgedachte Demo-Daten, eigener Speicher, keine Verbindung zur echten Datenbank. Die echte App bleibt unverändert.
+3. Passt alles: `la-trainingsgruppe/beta.sh uebernehmen` kopiert die Beta in die echte App und löscht den Beta-Ordner (eigener PR; vorher ggf. die neue SQL-Datei ausführen). Sonst `la-trainingsgruppe/beta.sh verwerfen`.
+
+Für Claude reicht ein Satz wie „Mach das bitte erst als Beta“.
