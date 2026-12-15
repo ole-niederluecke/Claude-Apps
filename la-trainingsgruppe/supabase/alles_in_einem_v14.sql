@@ -1375,7 +1375,7 @@ create policy "tagebuch: nur selbst" on public.diary_entries for all to authenti
 --   3. Die Edge Function „send-push“ (supabase/functions/send-push) holt die Nachrichten ab und
 --      verschickt sie. Sie wird sofort nach jeder neuen Nachricht angestoßen und zusätzlich jede Minute
 --      von pg_cron (für Erinnerungen, automatisches Öffnen der Anmeldung und neue Versuche).
---   Nötige Einträge im Supabase Vault (siehe EINRICHTUNG.md): push_function_url, push_cron_secret,
+--   Nötige Einträge im Supabase Vault (siehe README.md): push_function_url, push_cron_secret,
 --   vapid_public_key, vapid_private_key, vapid_subject. Fehlen sie, sammelt die Datenbank die Nachrichten nur.
 
 do $$ begin

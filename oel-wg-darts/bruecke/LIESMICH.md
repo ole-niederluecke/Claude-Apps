@@ -9,7 +9,7 @@ Die Brücke verbindet **Autodarts Desktop** mit dem **Bierathleten Darts Trainer
 ## Einmalig einrichten
 
 1. **Autodarts Desktop** installieren, anmelden, Board anlegen, die drei Kameras einrichten und kalibrieren.
-2. Diesen Ordner `oel-wg-darts-bridge` auf den Mac laden, z. B. in den Ordner „Programme“ oder „Dokumente“.
+2. `Darts-Bruecke.zip` (im Ordner `oel-wg-darts`) auf den Mac laden, entpacken und den Ordner `Darts-Bruecke` z. B. in „Programme“ oder „Dokumente“ ablegen.
 3. **Erster Start:** Rechtsklick auf `Start Darts-Bruecke.command` → **Öffnen** → **Öffnen** bestätigen. Das ist nur beim ersten Mal nötig, weil die Datei aus dem Internet kommt.
    - Fragt der Mac nach den **Befehlszeilentools**: auf „Installieren“ klicken, warten und die Datei danach noch einmal öffnen.
    - Fragt der Mac, ob Python **eingehende Verbindungen** erlauben darf: **Erlauben**. Sonst kann das Handy die App nicht erreichen.
