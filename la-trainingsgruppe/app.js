@@ -1,17 +1,21 @@
 "use strict";
-const VERSION = "13.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
+const VERSION = "16.12.2026 · 1";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 14;
+const REQUIRED_SQL = 15;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+// Beta-Test (Ordner la-trainingsgruppe-beta, config.js mit beta: true): nur Demo-Daten, eigener Speicher,
+// damit die echte App auf demselben Handy unberührt bleibt
+const BETA = !!(window.LA_CONFIG && window.LA_CONFIG.beta);
+const LSP = BETA ? "beta_" : "";
 const LS = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  del(k) { try { localStorage.removeItem(k); } catch {} }
+  get(k, d) { try { const v = localStorage.getItem(LSP + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(LSP + k); } catch {} }
 };
 const appUrl = () => location.origin + location.pathname;
 const initials = n => (String(n || "?").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2) || "?").toUpperCase();
@@ -157,6 +161,7 @@ function makeSupabaseBackend(url, key) {
       return p;
     },
     async deletePlan(id) { ok(await T("plans").delete().eq("id", id)); },
+    async updatePlan(id, patch) { return ok(await T("plans").update(patch).eq("id", id).select().single()); },
     async updateSheet(id, patch) { return ok(await T("plan_sheets").update(patch).eq("id", id).select().single()); },
     // Übungen
     async exercises() { return ok(await T("exercises").select("*").order("name")); },
@@ -272,10 +277,17 @@ function demoSeed() {
       p("u5", "Sara Neumann", "athlete", true, "g3"), p("u6", "Noah Fischer", "athlete", true, null),
       p("u7", "Kim Neu", "athlete", false, null)
     ],
-    plans: [{ id: "p1", valid_from: addDays(mon, -7), title: "Wintersaison", season: "Wintersaison", goal: "Vorbereitung auf die Hallensaison", source_name: "Demo", extra_sheets: [], created_at: now }],
+    plans: [{ id: "p1", valid_from: addDays(mon, -7), title: "Wintersaison", season: "Wintersaison", goal: "Vorbereitung auf die Hallensaison", source_name: "Demo", extra_sheets: [], created_at: now },
+      // Zusatzplan nur für diese Woche: wer für den Wettkampf am Samstag zugesagt hat, sieht ihn zuerst
+      { id: "p2", valid_from: mon, title: "Wettkampfwoche", season: "", goal: "", source_name: "Demo", extra_sheets: [], created_at: now, only_week: true, audience: "wk", user_ids: [] }],
     plan_sheets: [
       { id: "ps1", plan_id: "p1", name: "Kurzsprint", group_id: "g1", sort_order: 1, data: { days: days(true) } },
-      { id: "ps2", plan_id: "p1", name: "Langsprint", group_id: "g2", sort_order: 2, data: { days: days(false) } }
+      { id: "ps2", plan_id: "p1", name: "Langsprint", group_id: "g2", sort_order: 2, data: { days: days(false) } },
+      { id: "ps3", plan_id: "p2", name: "Wettkampf", group_id: null, user_ids: [], sort_order: 1, data: { days: [
+        day(0, "", "Regeneration", [it("Auslaufen locker", "20 min"), it("Mobilisation")]),
+        day(1, "LAA (17:25)", "Technik / kurze Sprints", [it("Einlaufen", "800m"), it("Koordination"), it("Blockstarts", "4x 30m"), it("Auslaufen", "400m")]),
+        day(3, "LAA (17:55)", "Vorbelastung", [it("Einlaufen", "800m"), it("Steigerungsläufe", "3x 80m"), it("Fliegende Sprints", "2x 30m")]),
+        day(5, "Dortmund", "Wettkampf", [it("Kreismeisterschaften Halle")])] } }
     ],
     exercises: [
       { id: "e1", name: "Oberschenkelstrecker Maschine", abbreviation: "OBS", category: "Kraft", description: "", video_url: "", video_path: "" },
@@ -349,11 +361,14 @@ function demoPerformance(db) {
   db.calendar_entries = [
     C("c1", "phase", "Allgemeine Vorbereitung", d(70), d(-20), ""), C("c2", "phase", "Hallensaison", d(-21), d(-110), ""),
     C("c3", "testwoche", "Testwoche", d(6), d(1), ""), C("c4", "wettkampf", "Hallen-Meeting Leverkusen", d(-31), null, "Leverkusen"),
-    C("c5", "wettkampf", "NRW Hallenmeisterschaften", d(-66), d(-65), "Dortmund"), C("c6", "testwoche", "Testwoche Herbst", d(56), d(50), "")
+    C("c5", "wettkampf", "NRW Hallenmeisterschaften", d(-66), d(-65), "Dortmund"), C("c6", "testwoche", "Testwoche Herbst", d(56), d(50), ""),
+    C("c7", "wettkampf", "Kreismeisterschaften Halle", addDays(mondayOf(t), 5), null, "Dortmund"), C("c8", "wettkampf", "Silvesterlauf", d(9), null, "Köln")
   ];
   db.competition_entries = [
     { entry_id: "c4", user_id: "u2", status: "zugesagt" }, { entry_id: "c4", user_id: "u3", status: "angefragt" },
-    { entry_id: "c5", user_id: "u1", status: "angefragt" }, { entry_id: "c5", user_id: "u2", status: "angefragt" }, { entry_id: "c5", user_id: "u4", status: "abgesagt" }
+    { entry_id: "c5", user_id: "u1", status: "angefragt" }, { entry_id: "c5", user_id: "u2", status: "angefragt" }, { entry_id: "c5", user_id: "u4", status: "abgesagt" },
+    { entry_id: "c7", user_id: "u1", status: "zugesagt" }, { entry_id: "c7", user_id: "u3", status: "zugesagt" }, { entry_id: "c7", user_id: "u4", status: "abgesagt" },
+    { entry_id: "c8", user_id: "u1", status: "zugesagt" }, { entry_id: "c8", user_id: "u2", status: "zugesagt" }
   ];
   // Laufzeiten der letzten Wochen (dienstags 6×120 m bzw. Pyramide) und ein Tagebuch für Lena
   const mon0 = mondayOf(t), runDay = k => addDays(mon0, 1 - 7 * k);
@@ -379,6 +394,12 @@ function demoPerformance(db) {
   return db;
 }
 
+// wie plan_fits_me() in SQL Teil 13
+function demoPlanFits(db, plan, u) {
+  const a = plan.audience || "all", end = addDays(plan.valid_from, 6);
+  const comp = () => (db.competition_entries || []).some(c => c.user_id === u && c.status === "zugesagt" && (db.calendar_entries || []).some(e => e.id === c.entry_id && e.kind === "wettkampf" && e.start_date <= end && (e.end_date || e.start_date) >= plan.valid_from));
+  return a === "people" ? (plan.user_ids || []).includes(u) : a === "wk" ? comp() : a === "nowk" ? !comp() : true;
+}
 // wie compact_attendance() in Teil 6: Trainings älter als 14 Tage → Wochenstatistik, danach löschen
 function demoCompact(db) {
   const cutoff = addDays(todayIso(), -14), old = db.sessions.filter(s => s.session_date < cutoff);
@@ -494,8 +515,13 @@ function makeDemoBackend() {
     async planSheets(planId) {
       needMember();
       const mine = (meRow() || {}).plan_group_id;
-      return clone(db.plan_sheets.filter(s => s.plan_id === planId && (staff() || db.settings.plan_visibility === "all" || (s.group_id && s.group_id === mine) || (s.user_ids || []).includes(me()))).sort((a, b) => a.sort_order - b.sort_order));
+      // wie die Regel „blaetter: lesen“ (SQL Teil 13): Blätter ohne Gruppe in Zusatzplänen sieht, für wen der Plan gilt
+      const plan = db.plans.find(p => p.id === planId) || {};
+      const fits = () => (plan.only_week || (plan.audience || "all") !== "all") && demoPlanFits(db, plan, me());
+      return clone(db.plan_sheets.filter(s => s.plan_id === planId && (staff() || db.settings.plan_visibility === "all" || (s.group_id && s.group_id === mine) || (s.user_ids || []).includes(me())
+        || (!s.group_id && !(s.user_ids || []).length && fits()))).sort((a, b) => a.sort_order - b.sort_order));
     },
+    async updatePlan(id, patch) { needStaff(); const p = db.plans.find(x => x.id === id); Object.assign(p, patch); save(); return clone(p); },
     async savePlan(plan, sheets) {
       needStaff();
       const p = Object.assign({ id: uid(), created_at: now(), created_by: me() }, plan); db.plans.push(p);
@@ -716,27 +742,85 @@ async function loadAll() {
   emails.forEach(r => S.emails[r.id] = r.email);
   S.sqlVersion = sqlVersion; S.pushOn = !!push.sub;
   S.stats = { loaded: false };
-  const plan = planForWeek(mondayOf(todayIso()));
-  if (plan) await sheetsOf(plan);
+  await weekSheetsOf(mondayOf(todayIso()));
 }
 async function refresh() {
   if (S.user) { try { await loadAll(); } catch (e) { S.loadError = deErr(e); } }
   render();
 }
 
-/* ───────────── Plan-Logik ───────────── */
-const planForWeek = mon => S.plans.find(p => p.valid_from <= mon) || null;
+/* ───────────── Plan-Logik ─────────────
+   Ein dauerhafter Plan gilt ab seiner Woche, bis ein neuerer dauerhafter Plan kommt (mehrere aus derselben Woche gelten zusammen).
+   Pläne „nur diese Woche“ (Testwoche, Wettkampfwoche …) kommen in ihrer Woche dazu. Ist so ein Plan „für alle“,
+   ersetzt er in dieser Woche die dauerhaften Pläne. Wer welchen Plan zuerst sieht, regelt sheetScore(). */
+const isExtraPlan = p => !!p && (p.only_week || (p.audience || "all") !== "all");
+function plansForWeek(mon) {
+  const base = S.plans.find(p => !p.only_week && p.valid_from <= mon);
+  const lasting = base ? S.plans.filter(p => !p.only_week && p.valid_from === base.valid_from) : [];
+  const extra = S.plans.filter(p => p.only_week && p.valid_from === mon);
+  return extra.some(p => (p.audience || "all") === "all") ? extra : [...extra, ...lasting];
+}
+const planForWeek = mon => plansForWeek(mon)[0] || null;
 async function sheetsOf(plan) {
   if (!S.sheetCache[plan.id]) S.sheetCache[plan.id] = await S.be.planSheets(plan.id);
   return S.sheetCache[plan.id];
 }
-const sheetIsMine = s => (s.user_ids || []).includes(S.me.id);
-function defaultSheet(sheets) {
-  if (!sheets.length) return null;
-  const chosen = S.sheetChoice[sheets[0].plan_id];
-  return sheets.find(s => s.id === chosen) || sheets.find(sheetIsMine) || sheets.find(s => s.group_id && s.group_id === S.me.plan_group_id) || sheets[0];
+// Alle Blätter der Woche (aus allen gültigen Plänen); null, solange noch nicht alles geladen ist
+function weekSheets(mon) {
+  const ps = plansForWeek(mon);
+  if (ps.some(p => !S.sheetCache[p.id])) return null;
+  return ps.flatMap(p => S.sheetCache[p.id].map(s => { Object.defineProperty(s, "_plan", { value: p, configurable: true }); return s; }));
+}
+async function weekSheetsOf(mon) { await Promise.all(plansForWeek(mon).map(sheetsOf)); return weekSheets(mon); }
+// Hat jemand in dieser Woche für einen Wettkampf zugesagt?
+function compInWeek(u, mon) {
+  const end = addDays(mon, 6);
+  return (S.compEntries || []).some(c => c.user_id === u && c.status === "zugesagt" && S.calendar.some(e => e.id === c.entry_id && e.kind === "wettkampf" && e.start_date <= end && (e.end_date || e.start_date) >= mon));
+}
+function audienceFits(p, u, mon) {
+  const a = (p && p.audience) || "all";
+  return a === "people" ? (p.user_ids || []).includes(u) : a === "wk" ? compInWeek(u, mon) : a === "nowk" ? !compInWeek(u, mon) : true;
+}
+// Wie gut passt ein Blatt zu einer Person? < 0: gehört jemand anderem. Höchster Wert = ihr Plan.
+function sheetScore(sh, u, mon) {
+  const p = sh._plan, a = (p && p.audience) || "all", prof = person(u) || {};
+  if (p && !audienceFits(p, u, mon)) return -1;
+  let s = a === "people" ? 8 : a === "wk" ? 6 : a === "nowk" ? 2 : 0;
+  if ((sh.user_ids || []).includes(u)) s += 4;
+  else if (sh.group_id && sh.group_id === prof.plan_group_id) s += 2;
+  else if (sh.group_id || (sh.user_ids || []).length || !isExtraPlan(p)) s = -1;
+  return s;
+}
+function bestSheet(list, u, mon) {
+  let best = null, bs = -Infinity;
+  list.forEach(sh => { const v = sheetScore(sh, u, mon); if (v > bs) { bs = v; best = sh; } });
+  return best && bs >= 0 ? best : null;
+}
+function defaultSheet(list, mon) {
+  if (!list || !list.length) return null;
+  const chosen = S.sheetChoice[mon];
+  return list.find(s => s.id === chosen) || bestSheet(list, S.me.id, mon) || list[0];
 }
 const sheetFor = s => [s.group_id && groupName(s.group_id), ...(s.user_ids || []).map(u => (person(u) || {}).display_name).filter(Boolean)].filter(Boolean).join(", ");
+const AUD_LABEL = { all: "alle", wk: "alle mit Wettkampf-Zusage in dieser Woche", nowk: "alle ohne Wettkampf in dieser Woche", people: "einzelne Personen" };
+const audienceText = p => (p.audience || "all") === "people" ? ((p.user_ids || []).map(u => (person(u) || {}).display_name).filter(Boolean).join(", ") || "niemanden") : AUD_LABEL[p.audience || "all"];
+// Für wen ist ein Blatt? Gruppe/Personen des Blatts, eingeschränkt durch die Zielgruppe des Plans
+function sheetAudience(sh) {
+  const p = sh._plan || {}, own = sheetFor(sh), aud = audienceText(p);
+  if (!own) return isExtraPlan(p) ? aud : "niemanden zugeordnet";
+  return (p.audience || "all") === "all" ? own : `${own} · nur ${aud}`;
+}
+const phaseOn = d => S.calendar.find(e => e.kind === "phase" && e.start_date <= d && (e.end_date || e.start_date) >= d);
+// Das Ziel aus der Excel-Datei ist veraltet, wenn es eine Phase oder einen Wettkampf nennt, der schon begonnen hat
+// („Vorbereitung auf die Hallensaison“, während die Hallensaison läuft), oder nur die aktuelle Phase wiederholt.
+const GOAL_GENERIC = new Set(["vorbereitung", "allgemeine", "spezielle", "saison", "phase", "training", "wettkampf", "wettkämpfe", "aufbau", "grundlagen"]);
+function goalFresh(goal, day, phase) {
+  if (!goal) return false;
+  const words = x => (String(x || "").toLowerCase().match(/[a-zäöüß]{5,}/g) || []).filter(w => !GOAL_GENERIC.has(w));
+  if (phase && norm(phase.title) === norm(goal)) return false;
+  const g = new Set(words(goal));
+  return !S.calendar.some(e => (e.kind === "phase" || e.kind === "wettkampf") && e.start_date <= day && words(e.title).some(w => g.has(w)));
+}
 const norm = s => String(s || "").toLowerCase().replace(/[\s.:;,/()\-–]+/g, "");
 function findExercise(text) {
   const t = norm(text); if (!t) return null;
@@ -841,10 +925,10 @@ function render() {
 function demoBar() {
   if (!S.be || S.be.kind !== "demo") return "";
   const opts = S.be.users().map(u => `<option value="${esc(u.id)}" ${u.id === S.user.id ? "selected" : ""}>${esc(u.display_name)} · ${ROLE_LABEL[u.role]}${u.approved ? "" : " (wartet)"}</option>`).join("");
-  return `<div class="demo-bar"><div class="in"><b>Demo</b><span class="muted">Ansicht als</span>
+  return `<div class="demo-bar"><div class="in"><b>${BETA ? "Beta-Test" : "Demo"}</b><span class="muted">Ansicht als</span>
     <select data-change="demoUser" aria-label="Demo-Person wählen">${opts}</select>
-    <button class="btn sm ghost" data-act="demoExit">Beenden</button></div>
-    ${LS.get("la_demo_hint_seen", false) ? "" : `<div class="in demo-hint small"><span class="grow">Zum Ausprobieren: Alle Namen und Daten sind ausgedacht und bleiben nur auf deinem Gerät. Oben wählst du, als wer du die App siehst – Athlet, Trainer oder Admin.</span><button class="iconbtn" data-act="demoHintOk" aria-label="Hinweis schließen">${ICON.x}</button></div>`}</div>`;
+    <button class="btn sm ghost" data-act="demoExit">${BETA ? "Neu starten" : "Beenden"}</button></div>
+    ${LS.get("la_demo_hint_seen", false) ? "" : `<div class="in demo-hint small"><span class="grow">${BETA ? "Beta-Test der nächsten Version mit ausgedachten Daten. Als Trainer oder Admin kannst du auch echte Excel-Pläne hochladen. Alles bleibt nur auf diesem Gerät, die richtige App merkt davon nichts." : "Zum Ausprobieren: Alle Namen und Daten sind ausgedacht und bleiben nur auf deinem Gerät."} Oben wählst du, als wer du die App siehst – Athlet, Trainer oder Admin.</span><button class="iconbtn" data-act="demoHintOk" aria-label="Hinweis schließen">${ICON.x}</button></div>`}</div>`;
 }
 function viewTop() {
   const name = (S.settings && S.settings.team_name) || "LT DSHS Köln";
@@ -927,11 +1011,11 @@ function viewStart() {
   });
   html += `<h2>Nächstes Training</h2>` + (ns ? sessionCard(ns) : `<div class="card muted">Keine Termine geplant.</div>`);
   // Heute im Plan
-  const t = todayIso(), plan = planForWeek(mondayOf(t)), sheets = plan && S.sheetCache[plan.id];
-  if (plan && sheets && sheets.length) {
-    const sh = defaultSheet(sheets), d = sh && sh.data.days[dowOf(t)];
+  const t = todayIso(), sheets = weekSheets(mondayOf(t));
+  if (sheets && sheets.length) {
+    const sh = defaultSheet(sheets, mondayOf(t)), d = sh && sh.data.days.find(x => x.day === dowOf(t));
     html += `<h2>Heute im Plan</h2><button class="card linkcard" data-act="openPlanToday">
-      <div class="small muted">${esc(sh.name)} · ${fmtDay(t)}</div>
+      <div class="small muted">${esc(plansForWeek(mondayOf(t)).length > 1 && sh._plan.title ? `${sh._plan.title} · ${sh.name}` : sh.name)} · ${fmtDay(t)}</div>
       ${d && (d.title || d.items.length) ? `<b class="daytitle">${esc(d.title || "Training")}</b>
         <div class="small muted">${esc(d.items.slice(0, 6).map(i => i.text).join(" · "))}${d.items.length > 6 ? " …" : ""}</div>` : `<b class="daytitle">Kein Programm</b>`}
       </button>`;
@@ -962,23 +1046,28 @@ function viewPlan() {
   if (S.planView === "exercises") return html + viewExercises();
   if (S.planView === "archive") return html + viewArchive();
   const mon = S.planWeek || mondayOf(todayIso());
-  const plan = planForWeek(mon);
+  const plans = plansForWeek(mon), staff = isStaff();
   html += `<div class="weeknav"><button class="iconbtn" data-act="planWeek" data-d="-7" aria-label="Vorherige Woche">${ICON.left}</button>
     <div class="grow"><b>${weekLabel(mon)}</b>${mon === mondayOf(todayIso()) ? ` <span class="chip">diese Woche</span>` : ""}</div>
     <button class="iconbtn" data-act="planWeek" data-d="7" aria-label="Nächste Woche">${ICON.right}</button></div>`;
-  if (isStaff()) html += `<div class="btns" style="margin:0 0 12px"><button class="btn ghost" data-act="planUpload">${ICON.upload} Neuen Plan hochladen</button></div>
-    <input type="file" id="plan-file" accept=".xlsx,.numbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-change="planFile">`;
-  if (!plan) return html + `<div class="card"><p><b>Für diese Woche gibt es noch keinen Plan.</b></p><p class="muted small" style="margin:0">${isStaff() ? "Lade den Wochenplan als Excel-Datei (.xlsx) hoch." : "Sobald der Trainer einen Plan hochlädt, erscheint er hier."}</p></div>`;
-  const sheets = S.sheetCache[plan.id];
-  if (!sheets) { sheetsOf(plan).then(render).catch(e => toast(deErr(e), "error")); return html + `<div class="card muted">Lädt …</div>`; }
-  const since = plan.valid_from !== mon ? `seit ${weekLabel(plan.valid_from).split(" · ")[0]}` : "neu diese Woche";
-  html += `<div class="planhead"><b>${esc(plan.title || plan.season || "Wochenplan")}</b> <span class="small muted">· ${since}</span>
-    ${plan.goal ? `<div class="small"><span class="muted">Ziel:</span> ${esc(plan.goal)}</div>` : ""}</div>`;
+  const upload = staff ? `<button class="btn sm ghost" data-act="planUpload">${ICON.upload} Hochladen</button>
+    <input type="file" id="plan-file" accept=".xlsx,.numbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-change="planFile">` : "";
+  if (!plans.length) return html + (upload ? `<div class="btns" style="margin:0 0 12px">${upload}</div>` : "") + `<div class="card"><p><b>Für diese Woche gibt es noch keinen Plan.</b></p><p class="muted small" style="margin:0">${staff ? "Lade den Wochenplan als Excel-Datei (.xlsx) hoch." : "Sobald der Trainer einen Plan hochlädt, erscheint er hier."}</p></div>`;
+  const sheets = weekSheets(mon);
+  if (!sheets) { weekSheetsOf(mon).then(render).catch(e => toast(deErr(e), "error")); return html + `<div class="card muted">Lädt …</div>`; }
+  const sh = defaultSheet(sheets, mon), plan = sh ? sh._plan : plans[0];
+  // Kopf: aktuelle Phase aus „Saison & Wettkämpfe“ statt Saisonname aus der Excel-Datei; Ziel nur, wenn es noch aktuell ist
+  const day = mon === mondayOf(todayIso()) ? todayIso() : mon, phase = phaseOn(day) || phaseOn(addDays(mon, 6));
+  const since = plan.only_week ? "nur diese Woche" : plan.valid_from !== mon ? `seit ${weekLabel(plan.valid_from).split(" · ")[0]}` : "neu diese Woche";
+  const goal = goalFresh(plan.goal, day, phase) ? plan.goal : "";
+  html += `<div class="planhead"><div class="grow"><b>${esc(phase ? phase.title : plan.title || plan.season || "Wochenplan")}</b> <span class="small muted">· ${since}</span>
+    ${goal ? `<div class="small"><span class="muted">Ziel:</span> ${esc(goal)}</div>` : ""}</div>${upload}</div>`;
   if (!sheets.length) return html + `<div class="card muted">Für dich ist in diesem Plan kein Blatt freigegeben. Frag deinen Trainer, welcher Trainingsgruppe du zugeordnet bist.</div>`;
-  const sh = defaultSheet(sheets);
-  if (sheets.length > 1) html += `<div class="chips" role="tablist">${sheets.map(s => `<button class="chipbtn" data-act="planSheet" data-id="${esc(s.id)}" aria-pressed="${s.id === sh.id}">${esc(s.name)}${sheetIsMine(s) || (s.group_id && s.group_id === S.me.plan_group_id) ? " ★" : ""}</button>`).join("")}</div>`;
-  if (sheetIsMine(sh)) html += `<div class="notice" style="padding:10px 14px"><div class="grow small"><b>Dein persönlicher Plan</b>${sh.group_id ? "" : " – vom Trainer für dich zugeordnet"}</div></div>`;
-  if (isStaff()) html += `<div class="sheetfor small muted"><span class="grow">Blatt „${esc(sh.name)}“ für: <b>${esc(sheetFor(sh) || "niemanden zugeordnet")}</b></span><button class="linkbtn small" data-act="sheetAssign" data-id="${esc(sh.id)}">Zuordnung ändern</button></div>`;
+  // Eine Chip-Reihe für alle Blätter der Woche; bei mehreren Plänen steht der Plantitel davor
+  const multi = plans.length > 1, mineB = bestSheet(sheets, S.me.id, mon), mineSh = mineB && sheetScore(mineB, S.me.id, mon) > 0 ? mineB : null;
+  const chipName = x => !multi ? x.name : S.sheetCache[x._plan.id].length > 1 ? `${x._plan.title || "Plan"} · ${x.name}` : (x._plan.title || x.name);
+  if (sheets.length > 1) html += `<div class="chips" role="tablist">${sheets.map(x => `<button class="chipbtn" data-act="planSheet" data-id="${esc(x.id)}" aria-pressed="${x.id === sh.id}">${esc(chipName(x))}${x === mineSh ? " ★" : ""}</button>`).join("")}</div>`;
+  if (staff) html += `<div class="sheetfor small muted"><span class="grow">${multi || isExtraPlan(plan) ? `„${esc(chipName(sh))}“` : `Blatt „${esc(sh.name)}“`} für: <b>${esc(sheetAudience(sh))}</b></span><button class="linkbtn small" data-act="sheetAssign" data-id="${esc(sh.id)}">Ändern</button></div>`;
   const foldable = sh.data.days.filter(d => d.items.length).map(d => dayKey(mon, d.day));
   const allOpen = foldable.length && foldable.every(k => k in S.dayOpen ? S.dayOpen[k] : addDays(mon, Number(k.split(":")[1])) === todayIso());
   if (foldable.length > 1) html += `<div class="foldrow"><button class="linkbtn small" data-act="daysAll" data-v="${allOpen ? 0 : 1}">${allOpen ? "Alle Tage zuklappen" : "Alle Tage aufklappen"}</button></div>`;
@@ -1068,12 +1157,12 @@ function gridTable(rows) {
 }
 function viewArchive() {
   if (!S.plans.length) return `<div class="card muted">Noch keine Pläne hochgeladen.</div>`;
-  const cur = planForWeek(mondayOf(todayIso()));
+  const cur = plansForWeek(mondayOf(todayIso()));
   return `<div class="card flush">${S.plans.map(p => `<div class="row">
-    <button class="grow rowbtn" data-act="openPlan" data-id="${esc(p.id)}"><span class="name">${esc(p.title || p.season || "Wochenplan")} ${p === cur ? '<span class="chip solid">aktuell</span>' : ""}</span>
-      <span class="meta">ab ${esc(weekLabel(p.valid_from))}${p.source_name ? " · " + esc(p.source_name) : ""}</span></button>
+    <button class="grow rowbtn" data-act="openPlan" data-id="${esc(p.id)}"><span class="name">${esc(p.title || p.season || "Wochenplan")} ${cur.includes(p) ? '<span class="chip solid">aktuell</span>' : ""}</span>
+      <span class="meta">${p.only_week ? "nur" : "ab"} ${esc(weekLabel(p.valid_from))}${(p.audience || "all") !== "all" ? " · für " + esc(audienceText(p)) : ""}${p.source_name ? " · " + esc(p.source_name) : ""}</span></button>
     ${isStaff() ? `<button class="iconbtn" data-act="planDelete" data-id="${esc(p.id)}" aria-label="Plan löschen">${ICON.trash}</button>` : ""}</div>`).join("")}</div>
-    <p class="small muted" style="margin:8px 4px">Ein Plan gilt ab seiner Woche, bis ein neuerer hochgeladen wird.</p>`;
+    <p class="small muted" style="margin:8px 4px">Ein Plan gilt ab seiner Woche, bis ein neuerer hochgeladen wird. Pläne „nur“ gelten nur in ihrer Woche (z. B. Testwoche) und kommen zum normalen Plan dazu.</p>`;
 }
 function viewExercises() {
   const q = S.exSearch.trim().toLowerCase();
@@ -1168,12 +1257,13 @@ function viewAdminHelp() {
   return `<div class="btns" style="margin:0 0 10px"><button class="btn ghost" data-act="moreView" data-v="settings">← Zurück zu den Einstellungen</button></div>
   <div class="card helptext"><h3>Handbuch</h3><p class="small muted">Für Trainer und Admins. Athleten sehen es nicht.</p>
   <h4>Eine Trainingswoche</h4><ol class="steps">
-    <li><b>Plan hochladen:</b> Trainingsplan → „Neuen Plan hochladen“, Excel-Datei wählen. Jedes Blatt einer Trainingsgruppe zuordnen; einzelne Athleten lassen sich zusätzlich zuweisen („Zuordnung ändern“).</li>
+    <li><b>Plan hochladen:</b> Trainingsplan → „Hochladen“, Excel-Datei wählen. Jedes Blatt einer Trainingsgruppe zuordnen; einzelne Athleten lassen sich zusätzlich zuweisen („Ändern“).</li>
     <li><b>Anmeldung öffnen:</b> Termine → „Jetzt öffnen“. Oder automatisch unter Einstellungen → Trainingsanmeldung.</li>
     <li><b>Vor dem Training:</b> Beim Termin auf <i>dabei</i>, <i>abgesagt</i> oder <i>offen</i> tippen. Dort stehen Namen und Absagegründe.</li>
     <li><b>Beim oder nach dem Training:</b> Termin öffnen → in der Liste „Dabei“ direkt auf <i>Zu spät</i> oder <i>Fehlt</i> tippen (nochmal tippen nimmt es zurück). Fehlt eine Zu- oder Absage, Person antippen und nachtragen. Athleten können vergangene Trainings nicht mehr selbst ändern.</li>
     <li><b>Tempoläufe:</b> Die Athleten tragen ihre Zeiten selbst ein. Du siehst sie im Trainingsplan beim Tag („Zeiten der Gruppe“) und unter Leistung → Zeiten.</li>
     <li><b>Tests und Wettkämpfe:</b> Testwerte tragen die Athleten selbst ein; unter Leistung → Tests kannst du für die ganze Gruppe eintragen oder korrigieren. Wettkämpfe unter Termine → Saison &amp; Wettkämpfe anlegen und die Leute auswählen, die starten sollen.</li></ol>
+  <h4>Mehrere Pläne in einer Woche</h4><p>Beim Hochladen wählst du, <b>für wen</b> der Plan gilt (alle, alle mit Wettkampf-Zusage in dieser Woche, alle ohne Wettkampf, einzelne Personen) und ob er <b>nur in dieser Woche</b> gilt. Ein Plan „nur diese Woche“ für alle (z. B. Testwoche) ersetzt in dieser Woche den normalen Plan; ein Plan nur für einige kommt dazu. Danach gilt automatisch wieder der normale Plan. Jeder sieht seinen Plan zuerst (★), die anderen lassen sich antippen. Steht „Test“ oder „WK“/„Wettkampf“ im Datei- oder Blattnamen, schlägt die App das schon vor, und eine erkannte Testwoche trägt sie auf Wunsch unter Saison &amp; Wettkämpfe ein. Eindeutige Tippfehler (z. B. „Dortmnund“) korrigiert die App beim Hochladen und zeigt vorher, was sie ändert; im Zweifel bleibt der Text, wie er ist.</p>
   <h4>Rollen</h4><div class="tablewrap"><table class="grid roles"><tr><th></th><th>Athlet</th><th>Trainer</th><th>Admin</th></tr>
     ${R("Wochenplan ansehen, zu-/absagen, eigene Beteiligung und Verspätungen", 1, 1, 1)}${R("Eigene Testwerte, Laufzeiten und Wettkampfergebnisse eintragen, Feedback schicken", 1, 1, 1)}
     ${R("Eigenes Trainingstagebuch (sieht sonst niemand)", 1, 1, 1)}
@@ -1636,8 +1726,8 @@ function viewLeistung() {
   if (S.perfView === "enter") return html + viewEnter();
   return html + viewOverview();
 }
-// Fließende Farbskala: bis 40 % rot, 60 % orange, 70 % gelb, ab 80 % grün, 100 % dunkelgrün
-const RATE_STOPS = [[0, [208, 59, 59]], [40, [208, 59, 59]], [60, [236, 131, 90]], [70, [245, 185, 40]], [80, [92, 172, 78]], [100, [24, 120, 56]]];
+// Fließende Farbskala (bewusst gnädig): rot erst unter 25 %, 45 % orange, 60 % gelb, ab 70 % grün, 100 % dunkelgrün
+const RATE_STOPS = [[0, [208, 59, 59]], [25, [208, 59, 59]], [45, [236, 131, 90]], [60, [245, 185, 40]], [70, [92, 172, 78]], [100, [24, 120, 56]]];
 function rateColor(r) {
   if (r == null) return "var(--line)";
   r = Math.max(0, Math.min(100, r));
@@ -1647,7 +1737,7 @@ function rateColor(r) {
 }
 const rateDot = r => `<i class="ratedot" style="background:${rateColor(r)}"></i>`;
 const rateBar = (r, big) => `<span class="bar${big ? " big" : ""}" aria-hidden="true"><i style="width:${r ?? 0}%;background:${rateColor(r)}"></i></span>`;
-const RATE_LEGEND = `<div class="ratelegend small muted"><span class="rategrad" aria-hidden="true"></span><span class="rateticks"><span>0 %</span><span>40</span><span>60</span><span>80</span><span>100 %</span></span></div>`;
+const RATE_LEGEND = `<div class="ratelegend small muted"><span class="rategrad" aria-hidden="true"></span><span class="rateticks"><span>0 %</span><span>25</span><span>45</span><span>70</span><span>100 %</span></span></div>`;
 // Eigene Trainingsbeteiligung für Athleten
 function myAttendanceCard() {
   if (!S.stats.loaded || S.stats.from !== addDays(todayIso(), -STAT_RANGES[S.statRange][1])) {
@@ -1694,7 +1784,7 @@ function viewOverview() {
       <span class="statcol"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span class="small muted">${n.total || n.missing ? `Normen ${n.met}/${n.total + n.missing}` : "keine Norm"}</span></span>
       <span class="chev">${ICON.chev}</span></button>`).join("") || `<div class="row muted">Noch keine Athleten</div>`}</div>
     ${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
+    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war (zugesagt und nicht als „nicht erschienen“ markiert). Keine Rückmeldung zählt wie gefehlt. Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
 // Laptop: alle Athleten in einer Tabelle, Sortieren per Klick auf die Spalte, Export als CSV
 const OV_COLS = [
@@ -1761,14 +1851,14 @@ function viewEnterWide() {
 
 // Laptop: Zeiten der Gruppe für ein Training eintragen (Athleten als Zeilen, Läufe als Spalten)
 function planDayFor(u, date) {
-  const plan = planForWeek(mondayOf(date)), sheets = plan && S.sheetCache[plan.id], p = person(u) || {};
+  const sheets = weekSheets(mondayOf(date));
   if (!sheets || !sheets.length) return null;
-  const sh = sheets.find(x => (x.user_ids || []).includes(u)) || sheets.find(x => x.group_id && x.group_id === p.plan_group_id);
+  const sh = bestSheet(sheets, u, mondayOf(date));
   return sh ? (sh.data.days || []).find(x => x.day === dowOf(date)) || null : null;
 }
 function timesMatrix() {
-  const date = S.timesDate || todayIso(), plan = planForWeek(mondayOf(date));
-  if (plan && !S.sheetCache[plan.id]) { sheetsOf(plan).then(render).catch(() => {}); return `<div class="card muted">Lädt …</div>`; }
+  const date = S.timesDate || todayIso();
+  if (!weekSheets(mondayOf(date))) { weekSheetsOf(mondayOf(date)).then(render).catch(() => {}); return `<div class="card muted">Lädt …</div>`; }
   const people = trainees().sort(byName).filter(p => !injuredOn(p.id, date, "exclude_attendance") || myLogs(p.id, date).length);
   const rows = people.map(p => {
     const log = myLogs(p.id, date)[0] || null, spec = []; tempoItems(planDayFor(p.id, date)).forEach(it => spec.push(...runSpec(it)));
@@ -1866,7 +1956,7 @@ function timelineHtml(entries, lo, hi, big) {
     <div class="tl-months">${months.map(m => `<span style="left:${pos(m)}%">${new Date(m + "T12:00:00").toLocaleDateString("de-DE", { month: "short" })}</span>`).join("")}</div>
     <div class="tl-lane ph">${phases.map(e => bar(e, "ph" + (allPh.indexOf(e) % PHASE_COLORS + 1) + (e.start_date <= t && (e.end_date || e.start_date) >= t ? " cur" : ""), 7)).join("")}${pauses.map(e => bar(e, "pause", 1)).join("")}</div>
     <div class="tl-lane tw">${tests.map(e => bar(e, "tw", 7).replace(`<span>${esc(e.title)}</span>`, big ? `<span>${esc(e.title)}</span>` : "")).join("")}</div>
-    <div class="tl-lane wk">${comps.map((e, i) => `<button class="tl-dot ${e.kind}" style="left:${pos(e.start_date)}%" data-act="calOpen" data-id="${esc(e.id)}" title="${esc(e.title)} (${dm(e.start_date)})"></button>${big ? `<span class="tl-dotlabel ${i % 2 ? "alt" : ""}" style="left:${pos(e.start_date)}%">${esc(e.title)}</span>` : ""}`).join("")}</div>
+    <div class="tl-lane wk">${comps.map((e, i) => `<button class="tl-dot ${e.kind}${(e.end_date || e.start_date) < t ? " past" : ""}" style="left:${pos(e.start_date)}%" data-act="calOpen" data-id="${esc(e.id)}" title="${esc(e.title)} (${dm(e.start_date)})"></button>${big ? `<span class="tl-dotlabel ${i % 2 ? "alt" : ""}" style="left:${pos(e.start_date)}%">${esc(e.title)}</span>` : ""}`).join("")}</div>
     ${t >= lo && t <= hi ? `<div class="tl-today" style="left:${pos(t)}%"><span>heute</span></div>` : ""}</div></div>`;
 }
 const invitesOf = id => S.compEntries.filter(c => c.entry_id === id);
@@ -1877,8 +1967,10 @@ function viewSeason() {
   const entries = S.calendar.slice().sort((a, b) => a.start_date.localeCompare(b.start_date));
   const phase = entries.find(e => e.kind === "phase" && e.start_date <= t && (e.end_date || e.start_date) >= t);
   const others = entries.filter(e => e.kind !== "phase");
-  const upcoming = others.filter(e => (e.end_date || e.start_date) >= t);
-  const past = others.filter(e => (e.end_date || e.start_date) < t).reverse();
+  // Wettkämpfe bleiben nach dem Termin noch 2 Wochen oben stehen (Ergebnisse eintragen, nachlesen)
+  const recentEnd = e => e.kind === "wettkampf" ? addDays(e.end_date || e.start_date, 14) : (e.end_date || e.start_date);
+  const upcoming = others.filter(e => recentEnd(e) >= t);
+  const past = others.filter(e => recentEnd(e) < t).reverse();
   let html = isStaff() ? `<div class="btns" style="margin:0 0 10px"><button class="btn ghost" data-act="calNew">+ Eintrag</button></div>` : "";
   // Nach 2 Wochen nachfragen: behalten oder löschen?
   const stale = isStaff() ? entries.filter(e => !e.keep && (e.end_date || e.start_date) < addDays(t, -14)) : [];
@@ -1897,7 +1989,7 @@ function viewSeason() {
     const staffInfo = e.kind === "wettkampf" && isStaff() ? (inv.length ? `${inv.length} gemeldet · ${inv.filter(i => i.status === "zugesagt").length} zugesagt${inv.some(i => i.status === "angefragt") ? ` · ${inv.filter(i => i.status === "angefragt").length} offen` : ""}` : "noch niemand gemeldet") : "";
     const tag = e.kind === "wettkampf" && !isStaff() && mine ? `<span class="chip ${mine.status === "zugesagt" ? "ok" : mine.status === "abgesagt" ? "off" : "warnc"}">${INV_LABEL[mine.status]}</span>` : "";
     return `<button class="row" data-act="calOpen" data-id="${esc(e.id)}"><span class="kind ${e.kind}">${KIND_LABEL[e.kind]}</span>
-    <span class="grow"><span class="name">${esc(e.title)}</span><span class="meta">${fmtDay(e.start_date)}${e.end_date && e.end_date !== e.start_date ? " – " + fmtDay(e.end_date) : ""}${e.location ? " · " + esc(e.location) : ""}</span>${staffInfo ? `<span class="meta">${esc(staffInfo)}</span>` : ""}</span>${tag}<span class="chev">${ICON.chev}</span></button>`;
+    <span class="grow"><span class="name">${esc(e.title)}</span><span class="meta">${(e.end_date || e.start_date) < t ? "vorbei · " : ""}${fmtDay(e.start_date)}${e.end_date && e.end_date !== e.start_date ? " – " + fmtDay(e.end_date) : ""}${e.location ? " · " + esc(e.location) : ""}</span>${staffInfo ? `<span class="meta">${esc(staffInfo)}</span>` : ""}</span>${tag}<span class="chev">${ICON.chev}</span></button>`;
   };
   const months = {};
   upcoming.forEach(e => { const k = e.start_date.slice(0, 7); (months[k] = months[k] || []).push(e); });
@@ -1936,8 +2028,8 @@ function runSpec(it) {
 }
 // Der Tag aus dem Blatt, das gerade im Wochenplan gewählt ist (sonst das eigene)
 function planDay(date) {
-  const plan = planForWeek(mondayOf(date)), sheets = plan && S.sheetCache[plan.id];
-  const sh = sheets && sheets.length ? defaultSheet(sheets) : null;
+  const sheets = weekSheets(mondayOf(date));
+  const sh = sheets && sheets.length ? defaultSheet(sheets, mondayOf(date)) : null;
   return sh ? (sh.data.days || []).find(x => x.day === dowOf(date)) || null : null;
 }
 // Zeit kurz: 14,2 · 14,25 · 1:05,3
@@ -2753,6 +2845,10 @@ const perfForms = {
   }
 };
 
+/* Kein Zoomen mit zwei Fingern (iOS ignoriert user-scalable=no in Safari). Größere Schrift: Einstellungen → Schriftgröße */
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 /* ───────────── Dialoge ───────────── */
 const dlg = $("#dlg");
 function sheet(html) { $("#dlg-body").innerHTML = html; dlg.dataset.dirty = ""; if (!dlg.open) dlg.showModal(); }
@@ -2864,7 +2960,7 @@ function sessionSheet(sid, focus) {
   const tabs = `<div class="seg" style="margin:4px 0 10px">${Object.entries(LBL).map(([g, l]) => `<button data-act="sessOpen" data-id="${esc(s.id)}" data-g="${g}" aria-pressed="${focus === g}">${l} · ${groups[g].length}</button>`).join("")}</div>`;
   sheet(`<h3>${esc(s.title || "Training")}</h3>
     <p class="small muted">${fmtLong(s.session_date)}${s.start_time ? " · " + hhmm(s.start_time) + " Uhr" : ""}${s.location ? " · " + esc(s.location) : ""}${s.cancelled ? ' · <span class="chip off">abgesagt</span>' : ""}</p>
-    ${tabs}<div class="card flush">${groups[focus].map(line).join("") || `<div class="row muted small">Niemand</div>`}</div>
+    ${tabs}<div class="card flush scrolllist">${groups[focus].map(line).join("") || `<div class="row muted small">Niemand</div>`}</div>
     ${focus === "no" && staff && groups.no.length ? `<p class="small muted" style="margin:6px 4px 0">Gründe sehen nur Trainer und Admins.</p>` : ""}
     ${focus !== "no" && canMark && groups[focus].length ? `<p class="small muted" style="margin:6px 4px 0">„Zu spät“ ${focus === "yes" ? "oder „Fehlt“ (zugesagt, aber nicht erschienen) " : ""}antippen zum Markieren, nochmal tippen nimmt es zurück. Verspätungen sieht die Person in ihrer Trainingsbeteiligung.</p>` : ""}
     ${staff ? `<div class="btns"><button class="btn ghost" data-act="sessEdit" data-id="${esc(s.id)}">Termin bearbeiten</button>${s.cancelled ? `<button class="btn ghost" data-act="sessCancel" data-id="${esc(s.id)}" data-v="0">Findet doch statt</button>` : pauseOn(s.session_date) ? "" : `<button class="btn ghost" data-act="sessCancel" data-id="${esc(s.id)}" data-v="1">Training fällt aus</button>`}</div>` : ""}
@@ -2975,24 +3071,48 @@ function planFormatHtml() {
   <p class="small muted"><b>Nicht:</b> zwei Tage in einer Spalte, Übung und Belastung nebeneinander, Bilder. Vor dem Speichern zeigt „Vorschau“, wie die App jedes Blatt gelesen hat.</p></div>`;
 }
 let IMPORT = null;
+const audienceSelect = (v, more) => `<select name="audience" data-change="audienceSel"${more || ""}>${[["all", "Alle"], ["wk", "Alle mit Wettkampf-Zusage in dieser Woche"], ["nowk", "Alle ohne Wettkampf in dieser Woche"], ["people", "Einzelne Personen"]].map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+const peopleChecks = (name, sel, hidden) => `<div class="checks personlist" data-people="${name}" ${hidden ? "hidden" : ""}>${trainees().sort(byName).map(u => `<label><input type="checkbox" name="${name}" value="${esc(u.id)}" ${sel.includes(u.id) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div>`;
 function defaultImportWeek() { const t = todayIso(), mon = mondayOf(t); return dowOf(t) >= 4 ? addDays(mon, 7) : mon; }
+// Testwoche / Wettkampfwoche aus Datei- und Blattnamen erkennen (Vorschlag, der Trainer kann alles ändern)
+function suggestImport(r) {
+  const names = [r.file, ...r.plans.map(p => p.name)].join(" ");
+  const titles = r.plans.flatMap(p => p.days.map(d => d.title || ""));
+  const test = /test/i.test(names) || titles.filter(t => /\btest/i.test(t)).length >= 2;
+  const wk = !test && /(^|[^a-zäöüß])(wk|wettkampf|wettkämpf)/i.test(names);
+  return { test, wk, audience: wk ? "wk" : "all", onlyWeek: test || wk };
+}
+// Teil des Formulars, der von der gewählten Woche abhängt: vorhandene Pläne (ersetzen?) und Testwoche im Kalender
+function importWeekHtml(wk, sug) {
+  const existing = S.plans.filter(p => p.valid_from === wk);
+  const hasTest = S.calendar.some(e => e.kind === "testwoche" && e.start_date <= addDays(wk, 6) && (e.end_date || e.start_date) >= wk);
+  return (existing.length ? `<div class="small muted" style="margin:12px 0 6px">Für diese Woche gibt es schon ${existing.length === 1 ? "einen Plan" : existing.length + " Pläne"}. Ankreuzen, was der neue Plan ersetzt:</div>
+    <div class="checks">${existing.map(p => `<label><input type="checkbox" name="replace" value="${esc(p.id)}" ${!sug.onlyWeek && !p.only_week ? "checked" : ""}> „${esc(p.title || "Wochenplan")}“ ersetzen <span class="muted small">${p.only_week ? "nur diese Woche" : "dauerhaft"}${(p.audience || "all") !== "all" ? " · für " + esc(audienceText(p)) : ""}</span></label>`).join("")}</div>
+    <div class="hint">Nicht angekreuzte Pläne bleiben, der neue kommt dazu.</div>` : "")
+    + (sug.test && !hasTest ? `<label class="opt"><input type="checkbox" name="testCal" checked><span><b>Als Testwoche in „Saison & Wettkämpfe“ eintragen</b><span class="small muted">${esc(weekLabel(wk))}</span></span></label>` : "");
+}
 function importSheet() {
   const r = IMPORT, wk = r.week;
   const opts = [-7, 0, 7, 14, 21].map(d => addDays(mondayOf(todayIso()), d));
   if (!opts.includes(wk)) opts.push(wk);
-  const existing = S.plans.find(p => p.valid_from === wk);
+  const sug = r.sug, plans = r.fixOn === false ? r.plans : r.fixed.plans;
   const abk = r.extras.find(x => /abk/i.test(x.name));
   const abkList = abk ? XlsxPlan.abbreviationsFrom(abk) : [];
   const newAbk = abkList.filter(a => !S.exercises.some(e => norm(e.abbreviation) === norm(a.abbreviation) || norm(e.name) === norm(a.name)));
   const p0 = r.plans[0];
   sheet(`<h3>Plan hochladen</h3><p class="small muted">${esc(r.file)} · ${r.plans.length} Plan-Blätter${r.extras.length ? `, ${r.extras.length} weitere` : ""}</p>
     <form data-form="import">
-      <label class="f"><span>Gilt ab</span><select name="week">${opts.sort().map(w => `<option value="${w}" ${w === wk ? "selected" : ""}>${weekLabel(w)}${w === mondayOf(todayIso()) ? " (diese Woche)" : ""}</option>`).join("")}</select>
-        <div class="hint">Gilt so lange, bis ein neuerer Plan hochgeladen wird.</div></label>
-      <label class="f"><span>Titel</span><input type="text" name="title" maxlength="120" value="${esc([p0.season, /test/i.test(r.file + p0.name) ? "Testwoche" : ""].filter(Boolean).join(" · ") || "Wochenplan")}"></label>
+      <label class="f"><span>Woche</span><select name="week" data-change="importWeek">${opts.sort().map(w => `<option value="${w}" ${w === wk ? "selected" : ""}>${weekLabel(w)}${w === mondayOf(todayIso()) ? " (diese Woche)" : ""}</option>`).join("")}</select></label>
+      <label class="f"><span>Titel</span><input type="text" name="title" maxlength="120" value="${esc(sug.test ? "Testwoche" : sug.wk ? "Wettkampfwoche" : p0.season || "Wochenplan")}">
+        <div class="hint">Erscheint in der App, wenn es in einer Woche mehrere Pläne gibt.</div></label>
       ${p0.goal ? `<p class="small"><span class="muted">Ziel:</span> ${esc(p0.goal)}</p>` : ""}
+      <label class="f"><span>Gilt für</span>${audienceSelect(sug.audience)}</label>
+      ${peopleChecks("pu", [], sug.audience !== "people")}
+      <label class="opt"><input type="checkbox" name="onlyWeek" ${sug.onlyWeek ? "checked" : ""} ${sug.audience === "wk" || sug.audience === "nowk" ? "disabled" : ""}><span><b>Nur in dieser Woche</b><span class="small muted">Z. B. Testwoche oder Wettkampfwoche. Danach gilt wieder der normale Plan. Ist der Plan „für alle“, ersetzt er den normalen Plan in dieser Woche, sonst kommt er dazu. Ohne Haken gilt der Plan ab dieser Woche, bis ein neuer kommt.</span></span></label>
+      <div id="imp-week">${importWeekHtml(wk, sug)}</div>
+      ${r.fixed.fixes.length ? `<label class="opt"><input type="checkbox" name="fixes" data-change="importFixes" ${r.fixOn === false ? "" : "checked"}><span><b>${r.fixed.fixes.length === 1 ? "1 Tippfehler" : r.fixed.fixes.length + " Tippfehler"} korrigieren</b><span class="small muted">${r.fixed.fixes.slice(0, 12).map(f => `${esc(f.from)} → ${esc(f.to)}`).join("<br>")}${r.fixed.fixes.length > 12 ? "<br>…" : ""}</span></span></label>` : ""}
       <div class="small muted" style="margin:10px 0 6px">Welches Blatt gehört zu welcher Trainingsgruppe?</div>
-      ${r.plans.map((p, i) => {
+      ${plans.map((p, i) => {
         const prev = (r.prev || []).find(x => norm(x.name) === norm(p.name));
         const match = prev ? (prev.group_id ? S.groups.find(g => g.id === prev.group_id) : null) : S.groups.find(g => norm(g.name) === norm(p.name));
         const words = p.name.toLowerCase().split(/[^a-zäöüß]+/).filter(w => w.length >= 3);
@@ -3010,7 +3130,6 @@ function importSheet() {
       <p class="small"><button type="button" class="linkbtn small" data-act="planFormat">Wie muss der Plan aufgebaut sein?</button></p>
       ${r.extras.filter(x => !/abk/i.test(x.name)).length ? `<p class="small muted" style="margin-top:10px">Nicht übernommen (keine Wochentage): ${r.extras.filter(x => !/abk/i.test(x.name)).map(x => esc(x.name)).join(", ")}</p>` : ""}
       ${newAbk.length ? `<label class="opt"><input type="checkbox" name="abk" checked><span><b>${newAbk.length} Abkürzungen in die Übungssammlung übernehmen</b><span class="small muted">${esc(newAbk.map(a => a.abbreviation).join(", "))}</span></span></label>` : ""}
-      ${existing ? `<p class="small" style="margin-top:8px">Für diese Woche gibt es schon den Plan „${esc(existing.title)}“. Der neue Plan ersetzt ihn.</p>` : ""}
       <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Plan speichern</button></div></form>`);
 }
 
@@ -3031,6 +3150,7 @@ const actions = {
   pref(el) { setPref(el.dataset.k, el.dataset.v); },
   reload() { refresh(); },
   closeSheet() { closeSheet(); },
+  sheetX() { if (sheetDirty() && !confirm("Ungespeicherte Eingaben verwerfen?")) return; closeSheet(); },
   member(el) { memberSheet(el.dataset.id); },
   // Plan
   planView(el) { S.planView = el.dataset.v; render(); },
@@ -3040,16 +3160,20 @@ const actions = {
     for (let d = 0; d < 7; d++) S.dayOpen[dayKey(mon, d)] = el.dataset.v === "1";
     render();
   },
-  planSheet(el) { const p = planForWeek(S.planWeek || mondayOf(todayIso())); if (p) S.sheetChoice[p.id] = el.dataset.id; render(); },
+  planSheet(el) { S.sheetChoice[S.planWeek || mondayOf(todayIso())] = el.dataset.id; render(); },
   planFormat() { sheet(planFormatHtml() + `<div class="btns"><button class="btn ghost block" data-act="${IMPORT ? "importBack" : "closeSheet"}">${IMPORT ? "Zurück zum Hochladen" : "Schließen"}</button></div>`); },
   importBack() { importSheet(); },
   sheetAssign(el) {
-    const p = planForWeek(S.planWeek || mondayOf(todayIso())), sh = (S.sheetCache[p.id] || []).find(x => x.id === el.dataset.id);
-    sheet(`<h3>Blatt zuordnen</h3><p class="small muted">„${esc(sh.name)}“ · ${esc(p.title || "Wochenplan")}</p>
+    const mon = S.planWeek || mondayOf(todayIso()), sh = (weekSheets(mon) || []).find(x => x.id === el.dataset.id); if (!sh) return;
+    const p = sh._plan, aud = p.audience || "all";
+    sheet(`<h3>Zuordnen</h3><p class="small muted">„${esc(sh.name)}“ · ${esc(p.title || "Wochenplan")} · ${p.only_week ? "nur " + esc(weekLabel(p.valid_from)) : "ab " + esc(weekLabel(p.valid_from))}</p>
       <form data-form="sheetAssign" data-id="${esc(sh.id)}" data-plan="${esc(p.id)}">
-        <label class="f"><span>Trainingsgruppe</span><select name="group"><option value="">– keine –</option>${S.groups.map(g => `<option value="${esc(g.id)}" ${g.id === sh.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
-        <div class="small muted" style="margin:4px 0 6px">Zusätzlich für einzelne Personen (z. B. Alternativplan bei Verletzung). Sie sehen dieses Blatt zuerst, bleiben aber in ihrer Trainingsgruppe.</div>
-        <div class="checks personlist">${trainees().sort(byName).map(u => `<label><input type="checkbox" name="u" value="${esc(u.id)}" ${(sh.user_ids || []).includes(u.id) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div>
+        <label class="f"><span>Plan „${esc(p.title || "Wochenplan")}“ gilt für</span>${audienceSelect(aud)}</label>
+        ${peopleChecks("pu", p.user_ids || [], aud !== "people")}
+        <label class="f"><span>Blatt „${esc(sh.name)}“: Trainingsgruppe</span><select name="group"><option value="">– keine –</option>${S.groups.map(g => `<option value="${esc(g.id)}" ${g.id === sh.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
+        <details class="mapmore" ${(sh.user_ids || []).length ? "open" : ""}><summary class="small">Blatt zusätzlich für einzelne Personen${(sh.user_ids || []).length ? ` (${sh.user_ids.length})` : ""}</summary>
+        <div class="small muted" style="margin:4px 0 6px">Z. B. Alternativplan bei Verletzung. Sie sehen dieses Blatt zuerst, bleiben aber in ihrer Trainingsgruppe.</div>
+        ${peopleChecks("u", sh.user_ids || [], false)}</details>
         <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>`);
   },
   openPlanToday() { delete S.dayOpen[dayKey(mondayOf(todayIso()), dowOf(todayIso()))]; S.tab = "plan"; S.planView = "week"; S.planWeek = null; S.scrolledToday = false; LS.set("la_tab", "plan"); render(); },
@@ -3207,7 +3331,11 @@ const actions = {
   // Die Demo gibt es nur noch für Admins (Konto-Menü) – und auf einem Gerät ganz ohne Server-Verbindung
   demoStart() { if (S.me && !isAdmin()) return; closeSheet(); LS.set("la_mode", "demo"); boot(); },
   demoHintOk() { LS.set("la_demo_hint_seen", true); render(); },
-  demoExit() { LS.del("la_mode"); S.be = null; S.user = null; S.me = null; boot(); },
+  async demoExit() {
+    // Beta-Test: „Neu starten“ setzt die ausgedachten Daten zurück (z. B. nach eigenen Test-Uploads)
+    if (BETA) { if (!await ask("Beta-Test neu starten?", "Alles, was du hier geändert oder hochgeladen hast, wird verworfen.", "Neu starten", true)) return; LS.del("la_demo_db_v12"); S.be = null; return boot(); }
+    LS.del("la_mode"); S.be = null; S.user = null; S.me = null; boot();
+  },
   async demoReset() {
     if (!await ask("Demo zurücksetzen?", "Alle Änderungen im Demo-Modus gehen verloren.", "Zurücksetzen", true)) return;
     S.be.reset(); boot();
@@ -3266,6 +3394,12 @@ Object.assign(actions, perfActions, logActions, pushActions, {
 });
 
 const changes = {
+  audienceSel(el) {
+    const f = el.form, v = el.value, list = f.querySelector('[data-people="pu"]'); if (list) list.hidden = v !== "people";
+    if (f.onlyWeek) { if (v === "wk" || v === "nowk") { f.onlyWeek.checked = true; f.onlyWeek.disabled = true; } else f.onlyWeek.disabled = false; }
+  },
+  importWeek(el) { if (!IMPORT) return; IMPORT.week = el.value; const box = $("#imp-week"); if (box) box.innerHTML = importWeekHtml(el.value, IMPORT.sug); },
+  importFixes(el) { if (IMPORT) IMPORT.fixOn = el.checked; },
   async demoUser(el) { S.be.switchUser(el.value); closeSheet(); await boot(); },
   async visibility(el) {
     await quiet(busy(null, async () => {
@@ -3279,8 +3413,13 @@ const changes = {
     try {
       const r = await XlsxPlan.parsePlanFile(await file.arrayBuffer());
       IMPORT = Object.assign(r, { file: file.name, week: defaultImportWeek(), prev: [] });
+      // eindeutige Tippfehler korrigieren; bekannte Wörter: Übungssammlung, Kalender, bisherige Pläne
+      const known = [...S.exercises.map(e => e.name), ...S.calendar.map(e => e.title + " " + (e.location || ""))];
+      Object.values(S.sheetCache).forEach(list => list.forEach(sh => sh.data.days.forEach(d => d.items.forEach(it => known.push(it.text)))));
+      IMPORT.fixed = PlanFix.fixPlans(r.plans, known);
+      IMPORT.sug = suggestImport(r);
       // Zuordnungen des bisher gültigen Plans übernehmen (gleicher Blattname → gleiche Gruppe und Personen)
-      const prevPlan = planForWeek(IMPORT.week);
+      const prevPlan = S.plans.find(p => !p.only_week && p.valid_from <= IMPORT.week);
       if (prevPlan) { try { IMPORT.prev = await sheetsOf(prevPlan); } catch { IMPORT.prev = []; } }
       importSheet();
     } catch (e) { toast(deErr(e), "error"); }
@@ -3361,8 +3500,16 @@ async function restoreBackup(data) {
 const forms = {
   async sheetAssign(f) {
     const ids = [...f.querySelectorAll("[name=u]:checked")].map(x => x.value);
+    const aud = f.audience.value, pu = aud === "people" ? [...f.querySelectorAll("[name=pu]:checked")].map(x => x.value) : [];
+    if (aud === "people" && !pu.length) return toast("Bitte mindestens eine Person auswählen.", "error");
+    const plan = S.plans.find(p => p.id === f.dataset.plan);
+    if (plan && ((plan.audience || "all") !== aud || String(plan.user_ids || []) !== String(pu))) {
+      // Wettkampf-Zuordnung hängt an einer Woche: solche Pläne gelten immer nur in ihrer Woche
+      await S.be.updatePlan(plan.id, Object.assign({ audience: aud, user_ids: pu }, aud === "wk" || aud === "nowk" ? { only_week: true } : {}));
+      S.plans = await S.be.plans();
+    }
     await S.be.updateSheet(f.dataset.id, { group_id: f.group.value || null, user_ids: ids });
-    delete S.sheetCache[f.dataset.plan]; closeSheet(); await sheetsOf(S.plans.find(p => p.id === f.dataset.plan)); render(); toast("Zuordnung gespeichert");
+    delete S.sheetCache[f.dataset.plan]; closeSheet(); await weekSheetsOf(S.planWeek || mondayOf(todayIso())); render(); toast("Zuordnung gespeichert");
   },
   async connect(f) {
     const url = f.url.value.trim().replace(/\/+$/, ""), key = f.key.value.trim();
@@ -3458,13 +3605,16 @@ const forms = {
     exerciseSheet.edit = false; render(); exerciseSheet(saved.id); toast("Übung gespeichert");
   },
   async import(f) {
-    const r = IMPORT, week = f.week.value;
-    const existing = S.plans.filter(p => p.valid_from === week);
+    const r = IMPORT, week = f.week.value, plans = f.fixes && !f.fixes.checked ? r.plans : r.fixed.plans;
+    const replace = [...f.querySelectorAll("[name=replace]:checked")].map(x => x.value).filter(id => S.plans.some(p => p.id === id && p.valid_from === week));
+    const aud = f.audience.value, pu = aud === "people" ? [...f.querySelectorAll("[name=pu]:checked")].map(x => x.value) : [];
+    if (aud === "people" && !pu.length) return toast("Bitte mindestens eine Person auswählen, für die der Plan gilt.", "error");
+    const onlyWeek = aud === "wk" || aud === "nowk" || !!(f.onlyWeek && f.onlyWeek.checked);
     // Gruppen anlegen bzw. zuordnen
     const sheets = [];
     let max = Math.max(0, ...S.groups.map(g => g.sort_order || 0));
-    for (let i = 0; i < r.plans.length; i++) {
-      const p = r.plans[i]; let gid = f["map" + i].value || null;
+    for (let i = 0; i < plans.length; i++) {
+      const p = plans[i]; let gid = f["map" + i].value || null;
       if (gid === "__new") {
         const ex = S.groups.find(g => norm(g.name) === norm(p.name));
         gid = ex ? ex.id : (await S.be.insertGroup({ name: p.name.slice(0, 60), sort_order: ++max })).id;
@@ -3472,9 +3622,13 @@ const forms = {
       const uids = [...f.querySelectorAll(`[name=u${i}]:checked`)].map(x => x.value);
       sheets.push({ name: p.name, group_id: gid, user_ids: uids, sort_order: i + 1, data: { days: p.days } });
     }
-    const p0 = r.plans[0];
-    await S.be.savePlan({ valid_from: week, title: f.title.value.trim(), season: p0.season || "", goal: p0.goal || "", source_name: r.file, extra_sheets: [] }, sheets);
-    for (const old of existing) await S.be.deletePlan(old.id);
+    const p0 = plans[0];
+    const row = { valid_from: week, title: f.title.value.trim(), season: p0.season || "", goal: p0.goal || "", source_name: r.file, extra_sheets: [] };
+    // Zusatzfelder nur mitschicken, wenn gebraucht (läuft so auch mit Datenbank-Stand 14)
+    if (onlyWeek || aud !== "all") Object.assign(row, { only_week: onlyWeek, audience: aud, user_ids: pu });
+    await S.be.savePlan(row, sheets);
+    for (const id of replace) await S.be.deletePlan(id);
+    if (f.testCal && f.testCal.checked) await quiet(S.be.saveRow("calendar_entries", { kind: "testwoche", title: "Testwoche", start_date: week, end_date: addDays(week, 6), location: "", note: "" }));
     let added = 0;
     if (f.abk && f.abk.checked) {
       const abk = r.extras.find(x => /abk/i.test(x.name));
@@ -3535,7 +3689,7 @@ async function doUpdate() {
   location.reload();
 }
 function updateBar() {
-  const list = n => n && n.length ? `<ul class="updnotes">${n.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const list = n => n && n.length ? `<ul class="updnotes">${n.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (updateReady()) return `<div class="card updbar"><div class="grow"><b>Neues Update verfügbar</b>${list(UPD.remote.notes)}</div>
     <div class="btns"><button class="btn" data-act="updateNow">Jetzt aktualisieren</button><button class="btn ghost" data-act="updateLater">Später</button></div></div>`;
   if (S.whatsNew && S.whatsNew.length) return `<div class="card updbar new"><div class="grow"><b>Neu in dieser Version</b>${list(S.whatsNew)}</div>
@@ -3598,7 +3752,8 @@ async function boot() {
   applyPrefs();
   closeSheet();
   S.be = null; S.user = null; S.me = null; S.loadError = null;
-  const conn = connection();
+  const conn = BETA ? null : connection();
+  if (BETA) LS.set("la_mode", "demo");
   if (LS.get("la_mode", null) === "demo") S.be = makeDemoBackend();
   else if (conn) {
     if (!window.supabase) { $("#app").innerHTML = viewMessage("Fehler", "Die Supabase-Bibliothek konnte nicht geladen werden.", `<button class="btn block" data-act="update">Neu laden</button>`); return; }
@@ -3620,5 +3775,5 @@ async function boot() {
   await refresh();
 }
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:" && !BETA) navigator.serviceWorker.register("sw.js").catch(() => {});
 boot().then(checkUpdate);
