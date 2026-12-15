@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-k6JGn7A8h0G4soM7IifJIeSiW9Rxae1TXXZQFBuUXqQ=' 'sha256-TCEe+a0uUD8/dQdzt+/ytR9dDbbQuV4xf2IOM1Qw+Kg=' 'sha256-Q/InRaT+8PSEvSeziiZgI4S0hitPEkHBReuDrPU0DT0=' 'sha256-rZ6byccoG8cUqOOKsaiHLKPLlapQhusTMDZ7RW4ZDBI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://vmehppxzmkfhzcjicuqe.supabase.co wss://vmehppxzmkfhzcjicuqe.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DfhkaIWKPJT6qlh6Eqv7k1j/NYXjan406fIBoMZGibc=' 'sha256-ZlDC6XebVPLURvuESo3PMly1EBxM4EvLM475d4IooZI=' 'sha256-Q/InRaT+8PSEvSeziiZgI4S0hitPEkHBReuDrPU0DT0=' 'sha256-rZ6byccoG8cUqOOKsaiHLKPLlapQhusTMDZ7RW4ZDBI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://vmehppxzmkfhzcjicuqe.supabase.co wss://vmehppxzmkfhzcjicuqe.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bierathleten Darts Trainer</title>
 <meta name="theme-color" content="#E7ECE8">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "13.12.2026 19:42";
+<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "15.12.2026 23:01";
 window.BIERDARTS_CONFIG = {"url": "https://vmehppxzmkfhzcjicuqe.supabase.co", "key": "sb_publishable_WLStS8r_kHcTw8ke4-yFlg_6uSLMVV_", "pushKey": "BBCI1IZBVoaJ8utWYQEusjjjVAGCxD9nxJH9Io5iijuQQFhFI6dDANO-xEcLaw6PL1SJ7td2P8VmCbYCtKOD3pk"};</script>
 <script src="vendor/supabase-2.118.0.js"></script>
 <style>
@@ -216,6 +216,14 @@ input{font:inherit;color:var(--fg)}
 .prow{display:flex;align-items:center;gap:8px;min-height:42px;padding:6px 10px 6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-weight:600;text-align:left;min-width:0}
 .prow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .prow .badge{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--line);color:var(--muted)}
+.plist.few:not(.q) .prow.more{display:none}
+.prow[hidden]{display:none}
+input[type=search]{-webkit-appearance:none;appearance:none}
+.pmore{justify-self:start;margin-top:-2px}
+.plist.q ~ .pmore{display:none}
+.grps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:4px;padding-bottom:2px}
+.grps::-webkit-scrollbar{display:none}
+.chip.grp{display:block;flex:none;max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prow.on{background:var(--surface);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
 .prow.on .badge{background:var(--green);color:var(--on-green)}
 .field{flex:1;min-width:0;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2)}
@@ -444,6 +452,10 @@ button.pc{cursor:pointer}
 .kgrid button{height:50px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--display);font-size:26px;font-weight:600}
 .kgrid .q{background:transparent;border-style:dashed;font-size:19px;color:var(--muted)}
 .kgrid .q:empty{visibility:hidden}
+.kmore{display:none;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.kmore button{height:46px;border-radius:10px;background:transparent;border:1px dashed var(--line);font-family:var(--display);font-size:19px;font-weight:600;color:var(--muted)}
+/* tall phones: one more row of shortcuts and bigger digit keys instead of empty space below the pad */
+@media (orientation:portrait) and (min-height:720px){ .kmore{display:grid} .pad .kgrid{max-height:none} .kmore button{height:52px} }
 .kgrid .ok{background:var(--fg);color:var(--bg);border-color:var(--fg);font-family:var(--body);font-size:15px}
 .kdisp output .kprev{margin-right:auto;font-family:var(--body);font-size:13px;font-weight:600;color:var(--green);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-right:8px}
 .kdisp output .kprev.bad{color:var(--red)}
@@ -1372,17 +1384,19 @@ function padTop(){
   return `<div class="padtop"><span class="whose">${esc(G.names[G.cur])} ist dran${left}</span>${darts}</div>`;
 }
 /* Dynamic shortcuts: the player's most frequent visit scores (all X01 games plus this one) */
-const DEFAULT_QUICK = [26, 41, 45, 57, 60, 81, 85, 100];
+const DEFAULT_QUICK = [26, 41, 45, 57, 60, 81, 85, 100], DEFAULT_MORE = [40, 55, 95, 140, 180];
+/* 8 shortcuts beside the digits plus 5 more for the extra row that tall phones show */
 function quickFor(){
-  if (prefs.dynQuick !== "on") return DEFAULT_QUICK;
+  if (prefs.dynQuick !== "on") return [...DEFAULT_QUICK, ...DEFAULT_MORE];
   const pid = G.pids[G.cur], cnt = {};
   const addAll = vf => { for (const [k, n] of Object.entries(vf || {})) cnt[k] = (cnt[k] || 0) + n; };
   for (const h of liveHistory()) if (h.mode === "x01" && h.res[pid]) addAll(h.res[pid].vf);
   if (G.mode === "x01") addAll(G.p[G.cur].vf);
   if (G.mode === "score") G.p[G.cur].visits.forEach(v => { if (v > 0) cnt[v] = (cnt[v] || 0) + 1; });
-  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 8).map(([k]) => +k);
-  for (const d of DEFAULT_QUICK) if (top.length < 8 && !top.includes(d)) top.push(d);
-  return top.sort((a, b) => a - b);
+  const top = Object.entries(cnt).filter(([k]) => +k > 0 && +k <= 180).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 13).map(([k]) => +k);
+  for (const d of [...DEFAULT_QUICK, ...DEFAULT_MORE]) if (top.length < 13 && !top.includes(d)) top.push(d);
+  const asc = (a, b) => a - b;
+  return [...top.slice(0, 8).sort(asc), ...top.slice(8).sort(asc)];
 }
 /* Instant score: while typing, the active card already shows the new rest and its checkout route */
 function liveRest(i){
@@ -1413,9 +1427,10 @@ function visitPad(opt = {}){
   const q = i => quick[i] != null ? `<button class="q" data-act="quick" data-v="${quick[i]}">${quick[i]}</button>` : `<button class="q" disabled aria-hidden="true"></button>`;
   const d = n => `<button data-act="kd" data-v="${n}">${n}</button>`;
   const ok = `<button class="ok" data-act="kok">${UI.kp === "" ? "0 / Bust" : "Punkte"}</button>`;
+  const more = quick.length > 8 ? `<div class="kmore">${quick.slice(8, 13).map(v => `<button class="q" data-act="quick" data-v="${v}">${v}</button>`).join("")}</div>` : "";
   return `<div class="kdisp"><output id="kp" data-ph="${esc(opt.ph || (rest ? "Punkte oder Restscore" : "Punkte der Aufnahme"))}" class="num">${instantHTML()}<span>${esc(UI.kp)}</span></output>
       ${rest ? `<button class="rest" data-act="krest" ${UI.kp === "" ? "disabled" : ""}>Restscore</button>` : ""}</div>
-    <div class="kgrid">${q(0)}${d(1)}${d(2)}${d(3)}${q(4)}${q(1)}${d(4)}${d(5)}${d(6)}${q(5)}${q(2)}${d(7)}${d(8)}${d(9)}${q(6)}${q(3)}<button data-act="kdel" aria-label="Löschen">⌫</button>${d(0)}${ok}${q(7)}</div>`;
+    <div class="kgrid">${q(0)}${d(1)}${d(2)}${d(3)}${q(4)}${q(1)}${d(4)}${d(5)}${d(6)}${q(5)}${q(2)}${d(7)}${d(8)}${d(9)}${q(6)}${q(3)}<button data-act="kdel" aria-label="Löschen">⌫</button>${d(0)}${ok}${q(7)}</div>${more}`;
 }
 /* Single-dart entry: Double/Triple apply to the next dart, keys change colour while active. */
 function dartPad(cricket){
@@ -1781,14 +1796,53 @@ function optHTML(o, val, prefix = "setOpt"){
   if (o.type === "seg") return `<div class="opt ${o.wide ? "wide" : ""}"><span class="opt-label">${o.label}</span><div class="seg">${o.vals.map(([v, l]) => `<button class="${String(val) === String(v) ? "on" : ""}" aria-pressed="${String(val) === String(v)}" data-act="${prefix}" data-k="${o.k}" data-v="${v}">${l}</button>`).join("")}</div></div>`;
   return `<div class="opt"><span class="opt-label">${o.label}</span><div class="stepper"><button data-act="${prefix}" data-k="${o.k}" data-step="-1" aria-label="weniger" ${val <= o.min ? "disabled" : ""}>−</button><output class="num">${o.fmt ? o.fmt(val) : val}</output><button data-act="${prefix}" data-k="${o.k}" data-step="1" aria-label="mehr" ${val >= o.max ? "disabled" : ""}>+</button></div></div>`;
 }
+/* With many profiles the picker shows the chosen players, the most relevant others (own profile, who played
+   often and recently) and recent line-ups; the rest stay one tap away or are found by typing a name. */
+const PICK_FEW = 8;
+function playerScores(){
+  const now = Date.now(), sc = {};
+  for (const h of liveHistory().slice(0, 400)) { const w = Math.pow(.5, (now - h.date) / (21 * 864e5)); for (const id of h.pids || []) sc[id] = (sc[id] || 0) + w; }
+  const me = myPid(); if (me) sc[me] = (sc[me] || 0) + 1e6;
+  return sc;
+}
+function recentGroups(sel, max){
+  const ok = new Set(players().map(p => p.id)), seen = new Set([[...sel].sort().join()]), out = [];
+  for (const h of liveHistory()) {
+    const ids = h.pids || [];
+    if (ids.length < 2 || ids.length > max || !ids.every(id => ok.has(id))) continue;
+    const k = [...ids].sort().join(); if (seen.has(k)) continue;
+    seen.add(k); out.push(ids); if (out.length === 3) break;
+  }
+  return out;
+}
 function playerPicker(sel, act, max){
-  const ps = players();
-  /* players who play come first, in throwing order; the others slide down */
-  const ordered = [...sel.map(id => ps.find(p => p.id === id)).filter(Boolean), ...ps.filter(p => !sel.includes(p.id))];
-  const rows = ordered.map(p => { const i = sel.indexOf(p.id); return `<button class="prow ${i >= 0 ? "on" : ""}" data-act="${act}" data-v="${p.id}" aria-pressed="${i >= 0}"><span class="badge">${i >= 0 ? i + 1 : "+"}</span><span class="nm">${esc(p.name)}</span></button>`; }).join("");
-  return `${ps.length ? `<div class="plist">${rows}</div>` : `<div class="empty">Noch keine Spieler. Leg unten den ersten an.</div>`}
-    <div class="row" data-form="addp"><input class="field" id="np-name" placeholder="Neuer Spieler" maxlength="24" autocomplete="off" enterkeyhint="done"><button class="btn" type="button" data-act="addP">Hinzufügen</button></div>
+  const ps = players(), many = ps.length > PICK_FEW;
+  const row = (p, cls = "") => { const i = sel.indexOf(p.id); return `<button class="prow ${i >= 0 ? "on" : ""} ${cls}" data-act="${act}" data-v="${p.id}" data-n="${esc(p.name.toLowerCase())}" aria-pressed="${i >= 0}"><span class="badge">${i >= 0 ? i + 1 : "+"}</span><span class="nm">${esc(p.name)}</span></button>`; };
+  const chosen = sel.map(id => ps.find(p => p.id === id)).filter(Boolean);
+  let rows, more = 0, groups = "";
+  if (!many) rows = [...chosen, ...ps.filter(p => !sel.includes(p.id))].map(p => row(p)).join("");
+  else {
+    const sc = playerScores(), rest = ps.filter(p => !sel.includes(p.id));
+    const top = [...rest].sort((a, b) => (sc[b.id] || 0) - (sc[a.id] || 0) || a.createdAt - b.createdAt).slice(0, Math.max(4, PICK_FEW - chosen.length));
+    const others = rest.filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    more = others.length;
+    rows = [...chosen.map(p => row(p)), ...top.map(p => row(p, "sug")), ...others.map(p => row(p, "more"))].join("");
+    if (act === "selP") groups = recentGroups(sel, max || 8).map(ids => `<button class="chip grp" data-act="selGrp" data-v="${ids.join(",")}">↺ ${esc(ids.map(pname).join(", "))}</button>`).join("");
+  }
+  return `${groups ? `<div class="opt-label">Wie zuletzt</div><div class="grps">${groups}</div>` : ""}
+    ${ps.length ? `<div class="plist ${many && !UI.pickAll ? "few" : ""}" id="plist">${rows}</div>` : `<div class="empty">Noch keine Spieler. Leg unten den ersten an.</div>`}
+    ${more ? `<button class="btn btn-quiet btn-sm pmore" data-act="pickAll">${UI.pickAll ? "Weniger anzeigen" : `Alle Spieler anzeigen (${more} weitere)`}</button>` : ""}
+    <div class="row" data-form="addp"><input class="field" id="np-name" ${many ? `data-search="1" placeholder="Name suchen oder neu" aria-label="Spieler suchen oder neu anlegen" type="search"` : `placeholder="Neuer Spieler"`} maxlength="24" autocomplete="off" enterkeyhint="done"><button class="btn" type="button" data-act="addP">Hinzufügen</button></div>
+    <div class="note" id="pnone" hidden>Kein Spieler gefunden. „Hinzufügen“ legt ihn neu an.</div>
     ${max && sel.length > max ? `<div class="note">Höchstens ${max} Spieler für diesen Modus.</div>` : ""}`;
+}
+/* live search inside the picker: no re-render, so the keyboard stays open */
+function filterPicker(q){
+  const list = $("#plist"); if (!list) return;
+  q = q.trim().toLowerCase(); list.classList.toggle("q", !!q);
+  let hits = 0;
+  for (const b of list.querySelectorAll(".prow:not(.on)")) { const m = !q || b.dataset.n.includes(q); b.hidden = !m; if (m && q) hits++; }
+  const none = $("#pnone"); if (none) none.hidden = !q || hits > 0;
 }
 function orderList(sel){
   return `<div class="order">${sel.map((id, i) => `<div class="orow"><span class="pos num">${i + 1}</span><span class="nm">${esc(pname(id))}</span>
@@ -2167,7 +2221,7 @@ function restSubmit(){
 const dartFn = () => G.mode === "cricket" ? crDart : G.mode === "x01" ? x01Dart : composeDart;
 const ACT = {
   go(el){ UI.view = el.dataset.v; UI.modal = null; window.scrollTo(0, 0); render(); },
-  pickMode(el){ const id = el.dataset.v; UI.mode = id; UI.setup = {...DEFAULTS[id], ...((prefs.setup || {})[id] || {})}; UI.sel = UI.sel.filter(x => players().some(p => p.id === x)); UI.view = "setup"; window.scrollTo(0, 0); render(); },
+  pickMode(el){ const id = el.dataset.v; UI.mode = id; UI.setup = {...DEFAULTS[id], ...((prefs.setup || {})[id] || {})}; UI.sel = UI.sel.filter(x => players().some(p => p.id === x)); UI.pickAll = false; UI.view = "setup"; window.scrollTo(0, 0); render(); },
   setOpt(el){ const k = el.dataset.k, o = OPTS[UI.mode].find(x => x.k === k) || (k === "startMode" ? START_OPT : k === "cam" ? CAM_OPT : null); if (!o) return; let v = el.dataset.v;
     if (o.type === "step") v = Math.min(o.max, Math.max(o.min, UI.setup[o.k] + +el.dataset.step)); else if (!isNaN(+v)) v = +v;
     UI.setup[o.k] = v; savePrefs(); render(); },
@@ -2176,6 +2230,8 @@ const ACT = {
     UI.tf[k] = v; render(); },
   selP(el){ toggleIn(UI.sel, el.dataset.v); savePrefs(); render(); },
   selT(el){ toggleIn(UI.tf.sel, el.dataset.v); render(); },
+  selGrp(el){ const ok = new Set(players().map(p => p.id)); UI.sel = el.dataset.v.split(",").filter(id => ok.has(id)); savePrefs(); render(); },
+  pickAll(){ UI.pickAll = !UI.pickAll; render(); },
   ordFirst(el){ const i = +el.dataset.v; const [x] = UI.sel.splice(i, 1); UI.sel.unshift(x); savePrefs(); render(); },
   ordMove(el){ const i = +el.dataset.v, j = i + +el.dataset.d; if (j < 0 || j >= UI.sel.length) return; [UI.sel[i], UI.sel[j]] = [UI.sel[j], UI.sel[i]]; savePrefs(); render(); },
   start(){ savePrefs(); launch(UI.mode, UI.setup, UI.sel); },
@@ -2309,6 +2365,9 @@ document.addEventListener("click", ev => {
 });
 function doAddPlayer(){
   const inp = $("#np-name"); if (!inp) return;
+  const list = UI.view === "setup" ? UI.sel : UI.view === "tnew" ? UI.tf.sel : null, name = inp.value.trim().toLowerCase();
+  const same = list && name && players().find(p => p.name.toLowerCase() === name);
+  if (same) { if (!list.includes(same.id)) list.push(same.id); if (list === UI.sel) savePrefs(); render(); setTimeout(() => $("#np-name")?.focus(), 0); return; }
   const p = addPlayer(inp.value);
   if (p) { if (UI.view === "setup") { UI.sel.push(p.id); savePrefs(); } else if (UI.view === "tnew") UI.tf.sel.push(p.id); render(); setTimeout(() => $("#np-name")?.focus(), 0); }
 }
@@ -2348,7 +2407,7 @@ document.addEventListener("change", ev => {
   r.readAsText(ev.target.files[0]);
 });
 document.addEventListener("toggle", ev => { if (ev.target.dataset?.fold === "recent") UI.recentOpen = ev.target.open; }, true);
-document.addEventListener("input", ev => { const b = ev.target.dataset?.bind; if (b) UI.tf[b] = ev.target.value; });
+document.addEventListener("input", ev => { const b = ev.target.dataset?.bind; if (b) UI.tf[b] = ev.target.value; if (ev.target.dataset?.search) filterPicker(ev.target.value); });
 document.addEventListener("keydown", ev => {
   if (UI.view !== "game" || !G || G.finished || UI.modal) return;
   if (ev.target.closest && ev.target.closest("input")) return;
