@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DfhkaIWKPJT6qlh6Eqv7k1j/NYXjan406fIBoMZGibc=' 'sha256-ZlDC6XebVPLURvuESo3PMly1EBxM4EvLM475d4IooZI=' 'sha256-Q/InRaT+8PSEvSeziiZgI4S0hitPEkHBReuDrPU0DT0=' 'sha256-rZ6byccoG8cUqOOKsaiHLKPLlapQhusTMDZ7RW4ZDBI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://vmehppxzmkfhzcjicuqe.supabase.co wss://vmehppxzmkfhzcjicuqe.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ughQnl1IzcQvZLByNBpx0plwFe3k3sCX9uCPf+3bNRI=' 'sha256-27tnpfLhjuUm8OGd2z7eN06cJJfOu9vQUCJcM1kw11M=' 'sha256-Q/InRaT+8PSEvSeziiZgI4S0hitPEkHBReuDrPU0DT0=' 'sha256-rZ6byccoG8cUqOOKsaiHLKPLlapQhusTMDZ7RW4ZDBI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://vmehppxzmkfhzcjicuqe.supabase.co wss://vmehppxzmkfhzcjicuqe.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bierathleten Darts Trainer</title>
 <meta name="theme-color" content="#E7ECE8">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "15.12.2026 23:01";
+<script>window.OELWG_STANDALONE = true; window.OELWG_VERSION = "15.12.2026 23:12";
 window.BIERDARTS_CONFIG = {"url": "https://vmehppxzmkfhzcjicuqe.supabase.co", "key": "sb_publishable_WLStS8r_kHcTw8ke4-yFlg_6uSLMVV_", "pushKey": "BBCI1IZBVoaJ8utWYQEusjjjVAGCxD9nxJH9Io5iijuQQFhFI6dDANO-xEcLaw6PL1SJ7td2P8VmCbYCtKOD3pk"};</script>
 <script src="vendor/supabase-2.118.0.js"></script>
 <style>
@@ -452,10 +452,6 @@ button.pc{cursor:pointer}
 .kgrid button{height:50px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--display);font-size:26px;font-weight:600}
 .kgrid .q{background:transparent;border-style:dashed;font-size:19px;color:var(--muted)}
 .kgrid .q:empty{visibility:hidden}
-.kmore{display:none;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.kmore button{height:46px;border-radius:10px;background:transparent;border:1px dashed var(--line);font-family:var(--display);font-size:19px;font-weight:600;color:var(--muted)}
-/* tall phones: one more row of shortcuts and bigger digit keys instead of empty space below the pad */
-@media (orientation:portrait) and (min-height:720px){ .kmore{display:grid} .pad .kgrid{max-height:none} .kmore button{height:52px} }
 .kgrid .ok{background:var(--fg);color:var(--bg);border-color:var(--fg);font-family:var(--body);font-size:15px}
 .kdisp output .kprev{margin-right:auto;font-family:var(--body);font-size:13px;font-weight:600;color:var(--green);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-right:8px}
 .kdisp output .kprev.bad{color:var(--red)}
@@ -1384,19 +1380,17 @@ function padTop(){
   return `<div class="padtop"><span class="whose">${esc(G.names[G.cur])} ist dran${left}</span>${darts}</div>`;
 }
 /* Dynamic shortcuts: the player's most frequent visit scores (all X01 games plus this one) */
-const DEFAULT_QUICK = [26, 41, 45, 57, 60, 81, 85, 100], DEFAULT_MORE = [40, 55, 95, 140, 180];
-/* 8 shortcuts beside the digits plus 5 more for the extra row that tall phones show */
+const DEFAULT_QUICK = [26, 41, 45, 57, 60, 81, 85, 100];
 function quickFor(){
-  if (prefs.dynQuick !== "on") return [...DEFAULT_QUICK, ...DEFAULT_MORE];
+  if (prefs.dynQuick !== "on") return DEFAULT_QUICK;
   const pid = G.pids[G.cur], cnt = {};
   const addAll = vf => { for (const [k, n] of Object.entries(vf || {})) cnt[k] = (cnt[k] || 0) + n; };
   for (const h of liveHistory()) if (h.mode === "x01" && h.res[pid]) addAll(h.res[pid].vf);
   if (G.mode === "x01") addAll(G.p[G.cur].vf);
   if (G.mode === "score") G.p[G.cur].visits.forEach(v => { if (v > 0) cnt[v] = (cnt[v] || 0) + 1; });
-  const top = Object.entries(cnt).filter(([k]) => +k > 0 && +k <= 180).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 13).map(([k]) => +k);
-  for (const d of [...DEFAULT_QUICK, ...DEFAULT_MORE]) if (top.length < 13 && !top.includes(d)) top.push(d);
-  const asc = (a, b) => a - b;
-  return [...top.slice(0, 8).sort(asc), ...top.slice(8).sort(asc)];
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 8).map(([k]) => +k);
+  for (const d of DEFAULT_QUICK) if (top.length < 8 && !top.includes(d)) top.push(d);
+  return top.sort((a, b) => a - b);
 }
 /* Instant score: while typing, the active card already shows the new rest and its checkout route */
 function liveRest(i){
@@ -1427,10 +1421,9 @@ function visitPad(opt = {}){
   const q = i => quick[i] != null ? `<button class="q" data-act="quick" data-v="${quick[i]}">${quick[i]}</button>` : `<button class="q" disabled aria-hidden="true"></button>`;
   const d = n => `<button data-act="kd" data-v="${n}">${n}</button>`;
   const ok = `<button class="ok" data-act="kok">${UI.kp === "" ? "0 / Bust" : "Punkte"}</button>`;
-  const more = quick.length > 8 ? `<div class="kmore">${quick.slice(8, 13).map(v => `<button class="q" data-act="quick" data-v="${v}">${v}</button>`).join("")}</div>` : "";
   return `<div class="kdisp"><output id="kp" data-ph="${esc(opt.ph || (rest ? "Punkte oder Restscore" : "Punkte der Aufnahme"))}" class="num">${instantHTML()}<span>${esc(UI.kp)}</span></output>
       ${rest ? `<button class="rest" data-act="krest" ${UI.kp === "" ? "disabled" : ""}>Restscore</button>` : ""}</div>
-    <div class="kgrid">${q(0)}${d(1)}${d(2)}${d(3)}${q(4)}${q(1)}${d(4)}${d(5)}${d(6)}${q(5)}${q(2)}${d(7)}${d(8)}${d(9)}${q(6)}${q(3)}<button data-act="kdel" aria-label="Löschen">⌫</button>${d(0)}${ok}${q(7)}</div>${more}`;
+    <div class="kgrid">${q(0)}${d(1)}${d(2)}${d(3)}${q(4)}${q(1)}${d(4)}${d(5)}${d(6)}${q(5)}${q(2)}${d(7)}${d(8)}${d(9)}${q(6)}${q(3)}<button data-act="kdel" aria-label="Löschen">⌫</button>${d(0)}${ok}${q(7)}</div>`;
 }
 /* Single-dart entry: Double/Triple apply to the next dart, keys change colour while active. */
 function dartPad(cricket){
