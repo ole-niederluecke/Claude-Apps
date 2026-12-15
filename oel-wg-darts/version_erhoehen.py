@@ -2,12 +2,11 @@
 
 * erhöht die angezeigte Version und den Cache-Namen des Service Workers (Handys laden dann die neue Fassung),
 * berechnet die Prüfsummen (sha256) der eingebetteten Skripte für die Content-Security-Policy neu,
-* kopiert index.html und sw.js in die Darts-Brücke und baut oel-wg-darts-bridge.zip neu.
+* kopiert index.html und sw.js in die Darts-Brücke (bruecke/) und baut Darts-Bruecke.zip neu.
 Nur Python-Standardbibliothek."""
 import base64, hashlib, os, pathlib, re, shutil, time, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parent
 html_path, sw_path = HERE / "index.html", HERE / "sw.js"
 html, sw = html_path.read_text(), sw_path.read_text()
 
@@ -26,11 +25,11 @@ assert n == 1, "Content-Security-Policy nicht gefunden"
 html_path.write_text(html)
 sw_path.write_text(sw)
 
-bridge = ROOT / "oel-wg-darts-bridge"
+bridge = HERE / "bruecke"
 if (bridge / "app").is_dir():
     for f in ("index.html", "sw.js", "manifest.webmanifest"):
         shutil.copy(HERE / f, bridge / "app" / f)
-    with zipfile.ZipFile(ROOT / "oel-wg-darts-bridge.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(HERE / "Darts-Bruecke.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for d, _, files in os.walk(bridge):
             for f in sorted(files):
                 if f.endswith(".pyc"):
