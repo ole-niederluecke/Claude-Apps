@@ -1,7 +1,7 @@
 "use strict";
 const VERSION = "16.12.2026 · 3";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 16;
+const REQUIRED_SQL = 17;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -271,6 +271,10 @@ function demoSeed() {
   sessions.slice(0, 3).forEach(s => ["u1", "u2", "u3", "u4", "u5"].forEach(u => respond(s.id, u, "yes")));
   respond(sessions[1].id, "u6", "no", "uni", "Klausur");
   respond(sessions[3].id, "u1", "yes"); respond(sessions[3].id, "u2", "yes"); respond(sessions[3].id, "u3", "no", "krank", "");
+  // Sara: erst zugesagt, dann 1 Stunde vor Beginn abgesagt → „kurzfristig abgesagt“
+  respond(sessions[3].id, "u5", "no", "krank", "");
+  log[log.length - 1].at = new Date(sessStartMs(sessions[3]) - 3600e3).toISOString();
+  log.push({ id: log.length + 1, session_id: sessions[3].id, user_id: "u5", status: "yes", reason: null, coach_mark: null, changed_by: "u5", at: new Date(sessStartMs(sessions[3]) - 2 * 864e5).toISOString() });
   const why = ["uni", "krank", "arbeit", "sonstiges"];
   DEMO_MORE.forEach(([u], i) => sessions.slice(0, 4).forEach((s, k) => {
     const c = (i * 2 + k) % 7;
@@ -431,7 +435,7 @@ function demoCompact(db) {
     if (String(p.created_at || "").slice(0, 10) > s.session_date) return;
     const wk = mondayOf(s.session_date);
     let w = db.attendance_weekly.find(x => x.user_id === p.id && x.week_start === wk);
-    if (!w) { w = { user_id: p.id, week_start: wk, counted: 0, attended: 0, n_yes: 0, n_no: 0, n_open: 0, n_late: 0, n_no_show: 0, n_flipped: 0, n_skipped: 0, n_excused: 0, reasons: {} }; db.attendance_weekly.push(w); }
+    if (!w) { w = { user_id: p.id, week_start: wk, counted: 0, attended: 0, n_yes: 0, n_no: 0, n_open: 0, n_late: 0, n_no_show: 0, n_flipped: 0, n_late_cancel: 0, n_skipped: 0, n_excused: 0, reasons: {} }; db.attendance_weekly.push(w); }
     const inj = (db.injuries || []).some(i => i.user_id === p.id && i.exclude_attendance && i.start_date <= s.session_date && (!i.end_date || i.end_date >= s.session_date));
     if (inj) { w.n_skipped++; return; }
     const a = db.attendance.find(x => x.session_id === s.id && x.user_id === p.id) || {}, pr = db.attendance_private.find(x => x.session_id === s.id && x.user_id === p.id);
@@ -442,6 +446,7 @@ function demoCompact(db) {
     if (a.coach_mark === "late") w.n_late++;
     if (a.coach_mark === "no_show") w.n_no_show++;
     if (a.status === "no" && db.attendance_log.some(l => l.session_id === s.id && l.user_id === p.id && l.status === "yes")) w.n_flipped++;
+    if (lateCancel(s, a, db.attendance_log.filter(l => l.session_id === s.id && l.user_id === p.id))) w.n_late_cancel = (w.n_late_cancel || 0) + 1;
   }));
   const ids = new Set(old.map(s => s.id));
   db.sessions = db.sessions.filter(s => !ids.has(s.id));
@@ -449,7 +454,7 @@ function demoCompact(db) {
 }
 function demoAutoOpen(settings, monday) { return autoOpenAt(settings, monday); }
 function makeDemoBackend() {
-  const KEY = "la_demo_db_v13";
+  const KEY = "la_demo_db_v14";
   LS.del("la_demo_db_v10");
   let db = LS.get(KEY, null) || demoPerformance(demoSeed());
   const save = () => LS.set(KEY, db);
@@ -881,7 +886,14 @@ const COACH_REASONS = ["fortbildung", "krank", "arbeit", "sonstiges"];
 const attOf = (sid, u) => S.att.find(a => a.session_id === sid && a.user_id === u);
 const privOf = (sid, u) => S.priv.find(a => a.session_id === sid && a.user_id === u);
 const logOf = (sid, u) => S.log.filter(a => a.session_id === sid && a.user_id === u && a.status);
-const flipped = (sid, u) => { const l = logOf(sid, u); const cur = attOf(sid, u); return cur && cur.status === "no" && l.some(x => x.status === "yes"); };
+// Kurzfristig abgesagt: erst zugesagt, dann selbst weniger als 3 Stunden vor Trainingsbeginn abgesagt (wie SQL compact_attendance)
+const sessStartMs = s => new Date(`${s.session_date}T${s.start_time ? hhmm(s.start_time) : "23:59"}:00`).getTime();
+function lateCancel(s, cur, logs) {
+  if (!cur || cur.status !== "no" || !logs.some(l => l.status === "yes")) return false;
+  const from = sessStartMs(s) - 3 * 3600e3;
+  return logs.some(l => l.status === "no" && l.changed_by === cur.user_id && new Date(l.at).getTime() >= from);
+}
+const lateCancelOf = (s, u) => lateCancel(s, attOf(s.id, u), S.log.filter(l => l.session_id === s.id && l.user_id === u));
 const sessionKey = s => s.session_date + " " + (s.start_time || "99:99");
 function rosterOf(s) { return trainees().sort(byName); }
 const coachesAway = s => S.profiles.filter(p => p.approved && isCoach(p) && (attOf(s.id, p.id) || {}).status === "no");
@@ -1304,7 +1316,7 @@ function viewAdminHelp() {
     <p><b>Admin, der selbst trainiert:</b> Am einfachsten ein zweites Konto als Athlet anlegen. Supabase erlaubt jede E-Mail-Adresse nur einmal. Bei Gmail kommt <code>name+athlet@gmail.com</code> aber im selben Postfach an wie <code>name@gmail.com</code>, das Passwort darf gleich sein. Das neue Konto registrieren und mit dem Admin-Konto unter Mehr → Team freischalten. Alternativ: In „Mein Konto“ den Haken „Ich trainiere selbst mit“ setzen. Dann sehen dich die Athleten aber wieder.</p>
   <h4>Neue Mitglieder</h4><p>Wer den Link hat, kann sich registrieren, sieht aber nichts, bis ein Trainer oder Admin ihn unter <b>Mehr → Team</b> freischaltet. Schalte nur Leute frei, die du kennst. Trainer bekommen ihre Rolle im Profil (Name antippen → Rolle).</p>
   <h4>Trainingsanmeldung</h4><p>Athleten können erst zu-/absagen, wenn die Woche geöffnet ist. Trainer sagen nicht zu, können aber „Ich bin nicht da“ eintragen. Wer als Trainer selbst trainiert, setzt in „Mein Konto“ den Haken „Ich trainiere selbst mit“.</p>
-  <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Nicht da</i> (zugesagt, aber nicht gekommen). In der Übersicht steht das als „trotz Zusage nicht da“ und zählt zu „Gefehlt“. Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
+  <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Nicht da</i> (zugesagt, aber nicht gekommen). In der Übersicht steht das als „Fehlen trotz Zusage“. Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
   <h4>Testwerte</h4><p>Jeder trägt die eigenen Werte ein (Leistung → „Testwerte eintragen“). Korrigierst du einen Wert, gilt er als vom Trainer eingetragen und der Athlet kann ihn nicht mehr ändern. Soll ein Test nur vom Trainer eingetragen werden: Leistung → Normen → Test → „Wer trägt ein“.</p>
   <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Läufe ohne Zeit bleiben beim Speichern offen, man kann also nach jedem Lauf zwischenspeichern. Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gewichte vom letzten Mal lassen sich dort mit einem Tipp übernehmen. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
   <h4>Saisonpause und Ausfall</h4><p><b>Saisonpause:</b> Termine → „+ Saisonpause“ (von–bis). In der Zeit fällt jedes Training aus und nichts zählt in die Statistik. <b>Einzelnes Training:</b> Termin antippen → „Training fällt aus“. Absagen wegen <i>Urlaub</i> oder <i>Heimatbesuch</i> zählen nicht als Fehlen.</p>
@@ -1624,10 +1636,10 @@ function normStatus(u) {
 }
 function attendanceStats(u, sessions, att) {
   const t = todayIso(), hm = nowHm(), joined = String((person(u) || {}).created_at || "").slice(0, 10);
-  const res = { counted: 0, attended: 0, yes: 0, no: 0, open: 0, late: 0, noShow: 0, flipped: 0, excluded: 0, excused: 0, missNo: 0, missOpen: 0, reasons: {}, recent: [] };
+  const res = { counted: 0, attended: 0, yes: 0, no: 0, open: 0, late: 0, noShow: 0, lateNo: 0, excluded: 0, excused: 0, missNo: 0, missOpen: 0, reasons: {}, recent: [] };
   (S.stats.weekly || []).filter(w => w.user_id === u && w.week_start >= mondayOf(S.stats.from || t)).forEach(w => {
     res.counted += w.counted; res.attended += w.attended; res.yes += w.n_yes; res.no += w.n_no; res.open += w.n_open;
-    res.late += w.n_late; res.noShow += w.n_no_show; res.flipped += w.n_flipped; res.excluded += w.n_skipped; res.excused += w.n_excused || 0;
+    res.late += w.n_late; res.noShow += w.n_no_show; res.lateNo += w.n_late_cancel || 0; res.excluded += w.n_skipped; res.excused += w.n_excused || 0;
     res.missNo += w.n_no; res.missOpen += w.n_open;
     Object.entries(w.reasons || {}).forEach(([k, v]) => res.reasons[k] = (res.reasons[k] || 0) + Number(v));
   });
@@ -1646,10 +1658,10 @@ function attendanceStats(u, sessions, att) {
     if (mk === "no_show") res.noShow++;
     if ((st === "yes" && mk !== "no_show") || mk === "late") res.attended++;
     else if (st === "no") res.missNo++; else if (st !== "yes") res.missOpen++;
-    if (st === "no" && (S.stats.log || []).some(l => l.session_id === s.id && l.user_id === u && l.status === "yes")) res.flipped++;
+    if (lateCancel(s, a, (S.stats.log || []).filter(l => l.session_id === s.id && l.user_id === u))) res.lateNo++;
     if (st === "no") { const k = pr ? pr.reason : "unbekannt"; res.reasons[k] = (res.reasons[k] || 0) + 1; }
   });
-  res.missed = res.counted - res.attended;   // gefehlt = abgesagt + keine Antwort + trotz Zusage nicht da
+  res.missed = res.counted - res.attended;   // nicht da = abgesagt + keine Rückmeldung + trotz Zusage nicht da
   res.rate = res.counted ? Math.round(res.attended / res.counted * 100) : null;
   return res;
 }
@@ -1786,11 +1798,11 @@ function myAttendanceCard() {
       <div class="stat"><b>${a.counted ? `${a.attended}/${a.counted}` : "–"}</b><span>Trainings da</span></div>
       <div class="stat ${a.late ? "warn" : ""}"><b>${a.late}</b><span>${a.late === 1 ? "Verspätung" : "Verspätungen"}</span></div></div>
     ${rateBar(a.rate, true)}
-    <p class="small muted" style="margin:10px 0 0">${[a.missed && `<b>${a.missed}× gefehlt:</b> ${missedParts(a)}`, a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Gezählt werden die gemeinsamen Trainings, bei denen du zugesagt hast und da warst. Keine Rückmeldung zählt wie gefehlt. Verspätungen trägt der Trainer ein."}</p></div>`;
+    <p class="small muted" style="margin:10px 0 0">${[a.missed && `<b>Nicht da:</b> ${missedParts(a)}`, a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Gezählt werden die gemeinsamen Trainings, bei denen du zugesagt hast und da warst. Keine Rückmeldung zählt wie gefehlt. Verspätungen trägt der Trainer ein."}</p></div>`;
 }
 // „2× Krank, 1× Urlaub“ – häufigster Grund zuerst
-// „Gefehlt“ aufgeschlüsselt: 2× abgesagt · 1× keine Antwort · 1× trotz Zusage nicht da
-const missedParts = a => [a.missNo && `${a.missNo}× abgesagt`, a.missOpen && `${a.missOpen}× keine Antwort`, a.noShow && `${a.noShow}× trotz Zusage nicht da`].filter(Boolean).join(" · ");
+// Nicht da, aufgeschlüsselt: 2× abgesagt (1× kurzfristig) · 1× keine Rückmeldung · 1× trotz Zusage
+const missedParts = a => [a.missNo && `${a.missNo}× abgesagt${a.lateNo ? ` (${a.lateNo}× kurzfristig)` : ""}`, a.missOpen && `${a.missOpen}× keine Rückmeldung`, a.noShow && `${a.noShow}× trotz Zusage`].filter(Boolean).join(" · ");
 const reasonSummary = a => Object.entries(a.reasons).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${v}× ${esc(REASONS[k] || (k === "unbekannt" || k === "ohne Angabe" ? "ohne Grund" : k))}`).join(", ");
 function viewOverview() {
   if (!S.stats.loaded || S.stats.from !== addDays(todayIso(), -STAT_RANGES[S.statRange][1])) {
@@ -1815,34 +1827,32 @@ function viewOverview() {
     <div class="sortrow small muted">Sortieren: ${[["name", "Name"], ["rate", "Beteiligung"], ["late", "Verspätungen"], ["norm", "Normen"]].map(([k, l]) => `<button class="linkbtn small" data-act="statSort" data-v="${k}" ${S.statSort === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>
     <div class="card flush overview">${sorted.map(({ p, a, n, inj }) => `<button class="row" data-act="athleteOpen" data-id="${esc(p.id)}">
       <span class="grow"><span class="name">${esc(p.display_name)} ${inj ? '<span class="chip off">verletzt</span>' : ""}${a.late ? ` <span class="chip warnc">${a.late}× zu spät</span>` : ""}</span>
-      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.missed ? ` · ${a.missed}× gefehlt` : ""}${a.noShow ? ` (${a.noShow}× trotz Zusage)` : ""}${a.flipped ? ` · ${a.flipped}× umentschieden` : ""}</span>
+      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.noShow ? ` · ${a.noShow}× trotz Zusage gefehlt` : ""}${a.lateNo ? ` · ${a.lateNo}× kurzfristig abgesagt` : ""}</span>
       ${rateBar(a.rate, true)}</span>
       <span class="statcol"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span class="small muted">${n.total || n.missing ? `Normen ${n.met}/${n.total + n.missing}` : "keine Norm"}</span></span>
       <span class="chev">${ICON.chev}</span></button>`).join("") || `<div class="row muted">Noch keine Athleten</div>`}</div>
     ${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war. Gefehlt = abgesagt, keine Antwort oder trotz Zusage nicht da (vom Trainer im Termin mit „Nicht da“ markiert). Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
+    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war. Nicht da = abgesagt, keine Rückmeldung oder Fehlen trotz Zusage (vom Trainer im Termin mit „Nicht da“ markiert). Kurzfristig abgesagt = erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt. Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
 // Laptop: alle Athleten in einer Tabelle, Sortieren per Klick auf die Spalte, Export als CSV
 const OV_COLS = [
   ["name", "Name", r => r.p.display_name, "text"], ["group", "Gruppe", r => groupName(r.p.plan_group_id) || "", "text"],
   ["rate", "Beteiligung", r => r.a.rate ?? -1, "", "Anteil der gezählten Trainings, bei denen die Person da war"],
   ["att", "Da", r => r.a.attended, "", "Trainings da / gezählte Trainings"],
-  ["missed", "Gefehlt", r => r.a.missed, "", "Alle verpassten Trainings = abgesagt + keine Antwort + trotz Zusage nicht da"],
-  ["no", "Abgesagt", r => r.a.missNo, "", "Gefehlt, weil abgesagt"], ["open", "Keine Antwort", r => r.a.missOpen, "", "Gefehlt ohne Zu- oder Absage"],
-  ["noshow", "Trotz Zusage", r => r.a.noShow, "", "Zugesagt, aber nicht da (im Termin mit „Nicht da“ markiert)"],
-  ["late", "Zu spät", r => r.a.late, "", "Da, aber zu spät (zählt als da)"], ["flip", "Umentsch.", r => r.a.flipped, "", "Erst zu-, dann abgesagt"],
-  ["norm", "Normen", r => r.n.total + r.n.missing ? r.n.met / (r.n.total + r.n.missing) : -1], ["runs", "Zeiten", r => r.runs]
+  ["no", "Abgesagt / davon kurzfristig", r => r.a.missNo + r.a.lateNo / 1000, "", "Abgesagt; dahinter, wie viele davon kurzfristig waren (erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt)"],
+  ["open", "Keine Rückmeldung", r => r.a.missOpen, "", "Nicht da, ohne Zu- oder Absage"],
+  ["noshow", "Fehlen trotz Zusage", r => r.a.noShow, "", "Zugesagt, aber nicht da (im Termin mit „Nicht da“ markiert)"],
+  ["late", "Zu spät", r => r.a.late, "", "Da, aber zu spät (zählt als da)"],
+  ["norm", "Normen", r => r.n.total + r.n.missing ? r.n.met / (r.n.total + r.n.missing) : -1]
 ];
 function overviewRows(rows) {
-  const from = addDays(todayIso(), -STAT_RANGES[S.statRange][1]);
-  rows.forEach(r => { r.runs = S.runLogs.filter(l => l.user_id === r.p.id && l.log_date >= from).length; });
   const col = OV_COLS.find(c => c[0] === S.statSort) || OV_COLS[0], dir = S.statDir === "asc" ? 1 : S.statDir === "desc" ? -1 : col[3] === "text" ? 1 : -1;
   return rows.sort((a, b) => { const x = col[2](a), y = col[2](b); return (typeof x === "string" ? x.localeCompare(y, "de") : x - y) * dir || byName(a.p, b.p); });
 }
 function overviewTable(rows, t) {
   const sorted = overviewRows(rows), cur = S.statSort || "name";
   const th = ([k, l, , type, tip]) => `<th class="${type === "text" ? "" : "num"}"${tip ? ` title="${esc(tip)}"` : ""}><button class="thbtn" data-act="statSort" data-v="${k}" aria-pressed="${cur === k}">${l}${cur === k ? (S.statDir === "asc" || (!S.statDir && type === "text") ? " ▲" : " ▼") : ""}</button></th>`;
-  const num = (v, warn) => `<td class="num ${v && warn ? "warnc" : ""}">${v || '<span class="muted">0</span>'}</td>`;
+  const num = (v, warn) => `<td class="num">${!v ? '<span class="muted">0</span>' : warn ? `<span class="kfr">${v}</span>` : v}</td>`;
   return `<div class="widehead"><div class="seg">${t.seg}</div><button class="btn sm ghost" data-act="ovExport">Als CSV (Excel)</button></div>
     <div class="stats four" style="margin-bottom:12px">
       <div class="stat"><b>${rateDot(t.avg)}${t.avg == null ? "–" : t.avg + " %"}</b><span>Ø Beteiligung</span></div>
@@ -1853,16 +1863,16 @@ function overviewTable(rows, t) {
     ${sorted.map(r => { const { p, a, n, inj } = r; return `<tr data-act="athleteOpen" data-id="${esc(p.id)}" tabindex="0">
       <td><b>${esc(p.display_name)}</b>${inj ? ' <span class="chip off">verletzt</span>' : ""}</td><td class="muted">${esc(groupName(p.plan_group_id) || "–")}</td>
       <td class="num ratecell">${rateBar(a.rate)}<b>${a.rate == null ? "–" : a.rate + " %"}</b></td><td class="num">${a.counted ? `${a.attended}/${a.counted}` : "–"}</td>
-      ${num(a.missed)}<td class="num sub">${a.missNo || '<span class="muted">0</span>'}</td><td class="num sub">${a.missOpen || '<span class="muted">0</span>'}</td><td class="num sub ${a.noShow ? "warnc" : ""}">${a.noShow || '<span class="muted">0</span>'}</td>${num(a.late, 1)}${num(a.flipped)}
-      <td class="num">${n.total || n.missing ? `${n.met}/${n.total + n.missing}` : '<span class="muted">–</span>'}</td><td class="num">${r.runs || '<span class="muted">0</span>'}</td></tr>`; }).join("") || `<tr><td colspan="${OV_COLS.length}" class="muted">Noch keine Athleten</td></tr>`}
+      <td class="num">${a.missNo || '<span class="muted">0</span>'}${a.lateNo ? ` / <span class="kfr" title="davon kurzfristig abgesagt">${a.lateNo}</span>` : ""}</td>${num(a.missOpen)}${num(a.noShow, 1)}${num(a.late, 1)}
+      <td class="num">${n.total || n.missing ? `${n.met}/${n.total + n.missing}` : '<span class="muted">–</span>'}</td></tr>`; }).join("") || `<tr><td colspan="${OV_COLS.length}" class="muted">Noch keine Athleten</td></tr>`}
     </tbody></table></div>${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px"><b>Da + Gefehlt = gezählte Trainings.</b> Gefehlt teilt sich auf in abgesagt, keine Antwort und trotz Zusage nicht da (im Termin mit „Nicht da“ markiert). Zu spät zählt als da. Urlaub/Heimatbesuch und Verletzungszeiten (wenn so eingetragen) zählen gar nicht. Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. „Zeiten“ = Einträge mit Laufzeiten im Zeitraum.</p>`;
+    <p class="small muted" style="margin:8px 4px"><b>Da</b> zeigt Trainings da / gezählte Trainings. Die übrigen teilen sich auf in abgesagt, keine Rückmeldung und Fehlen trotz Zusage (im Termin mit „Nicht da“ markiert). Bei „Abgesagt“ steht farbig dahinter, wie viele davon kurzfristig waren (erst zugesagt, dann weniger als 3 Stunden vor Beginn abgesagt). Zu spät zählt als da. Urlaub/Heimatbesuch und Verletzungszeiten (wenn so eingetragen) zählen gar nicht. Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. </p>`;
 }
 function ovCsv() {
   const rows = overviewRows(trainees().map(p => ({ p, a: attendanceStats(p.id, S.stats.sessions, S.stats.att), n: normStatus(p.id), inj: currentInjury(p.id) })));
   const q = v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Gefehlt", "davon abgesagt", "davon keine Antwort", "davon trotz Zusage nicht da", "Zu spät", "Umentschieden", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Zeiten-Einträge", "Verletzt", "Absagegründe"];
-  const lines = rows.map(({ p, a, n, inj, runs }) => [p.display_name, groupName(p.plan_group_id) || "", a.rate ?? "", a.attended, a.counted, a.missed, a.missNo, a.missOpen, a.noShow, a.late, a.flipped, a.excused, n.met, n.total + n.missing, runs, inj ? "ja" : "",
+  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Abgesagt", "davon kurzfristig", "Keine Rückmeldung", "Fehlen trotz Zusage", "Zu spät", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Verletzt", "Absagegründe"];
+  const lines = rows.map(({ p, a, n, inj }) => [p.display_name, groupName(p.plan_group_id) || "", a.rate ?? "", a.attended, a.counted, a.missNo, a.lateNo, a.missOpen, a.noShow, a.late, a.excused, n.met, n.total + n.missing, inj ? "ja" : "",
     Object.entries(a.reasons).map(([k, v]) => `${v}x ${REASONS[k] || k}`).join(", ")].map(q).join(";"));
   return "\ufeff" + [head.join(";"), ...lines].join("\r\n");
 }
@@ -2571,8 +2581,8 @@ function athleteSheet(u) {
     <div class="card"><div class="small muted" style="margin-bottom:6px">Trainingsbeteiligung (${esc(STAT_RANGES[S.statRange][0])})</div>
       <div class="stats four"><div class="stat"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span>${a.attended}/${a.counted} Trainings</span></div>
       <div class="stat ${a.late ? "warn" : ""}"><b>${a.late}</b><span>zu spät</span></div>
-      <div class="stat"><b>${a.missed}</b><span>gefehlt</span></div><div class="stat ${a.noShow ? "warn" : ""}"><b>${a.noShow}</b><span>trotz Zusage nicht da</span></div></div>
-      <p class="small" style="margin:10px 0 0">${[a.missed && "<b>Gefehlt:</b> " + missedParts(a), reasons && "<b>Absagegründe:</b> " + reasons, a.flipped && a.flipped + "× erst zu-, dann abgesagt", a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Keine Auffälligkeiten."}</p>
+      <div class="stat ${a.lateNo ? "warn" : ""}"><b>${a.lateNo}</b><span>kurzfristig abgesagt</span></div><div class="stat ${a.noShow ? "warn" : ""}"><b>${a.noShow}</b><span>Fehlen trotz Zusage</span></div></div>
+      <p class="small" style="margin:10px 0 0">${[a.missed && "<b>Nicht da:</b> " + missedParts(a), reasons && "<b>Absagegründe:</b> " + reasons, a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Keine Auffälligkeiten."}</p>
       ${a.recent.length ? `<div class="subhead" style="padding-left:0">Absagen der letzten 2 Wochen</div>${a.recent.slice().reverse().map(r => `<div class="small">${fmtDay(r.date)}: <b>${esc(REASONS[r.reason] || "ohne Grund")}</b>${r.note ? " – " + esc(r.note) : ""}</div>`).join("")}<p class="small muted" style="margin:6px 0 0">Ältere Absagen werden nur noch gezählt, ohne Datum und Text.</p>` : ""}</div>
     <form data-form="ainfo" data-uid="${esc(u)}" class="card"><div class="small muted" style="margin-bottom:6px">Für die Normen</div>
       <div class="seg" role="radiogroup">${[["m", "Jungs"], ["w", "Mädels"], ["", "offen"]].map(([v, l]) => `<label class="segopt"><input type="radio" name="sex" value="${v}" ${(info.sex || "") === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
@@ -2991,7 +3001,7 @@ function sessionSheet(sid, focus) {
   const line = p => {
     const a = attOf(s.id, p.id), pr = privOf(s.id, p.id);
     const mark = a && a.coach_mark ? `<span class="chip ${a.coach_mark === "no_show" ? "off" : ""}">${a.coach_mark === "late" ? "zu spät" : "nicht da"}</span>` : "";
-    const flip = staff && flipped(s.id, p.id) ? `<span class="chip" title="Erst zugesagt, dann abgesagt">${ICON.flip} umentschieden</span>` : "";
+    const flip = staff && lateCancelOf(s, p.id) ? `<span class="chip warnc" title="Erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt">kurzfristig abgesagt</span>` : "";
     const injChip = staff && injuredOn(p.id, s.session_date, null) ? `<span class="chip off">verletzt</span>` : "";
     const reason = staff && pr ? `<span class="meta">${esc(REASONS[pr.reason] || pr.reason)}${pr.note ? " – " + esc(pr.note) : ""}</span>` : "";
     const inner = `<span class="avatar ${p.role}">${esc(initials(p.display_name))}</span><span class="grow"><span class="name">${esc(p.display_name)}</span>${reason}</span>${injChip}${flip}`;
@@ -3024,7 +3034,7 @@ function attPersonSheet(sid, u) {
   };
   sheet(`<h3>${esc(p.display_name)}</h3>
     <p class="small muted">${esc(s.title || "Training")} · ${fmtDay(s.session_date)}</p>
-    <p>Status: <b>${a && a.status === "yes" ? "zugesagt" : a && a.status === "no" ? "abgesagt" : "keine Antwort"}</b>${pr ? ` – ${esc(REASONS[pr.reason] || pr.reason)}${pr.note ? ": " + esc(pr.note) : ""}` : ""}</p>
+    <p>Status: <b>${a && a.status === "yes" ? "zugesagt" : a && a.status === "no" ? "abgesagt" : "keine Rückmeldung"}</b>${pr ? ` – ${esc(REASONS[pr.reason] || pr.reason)}${pr.note ? ": " + esc(pr.note) : ""}` : ""}</p>
     <div class="small muted" style="margin-bottom:6px">Markieren</div>
     <div class="seg">${[["", "Keine"], ["late", "Zu spät"], ["no_show", "Nicht erschienen"]].map(([v, l]) => `<button data-act="setMark" data-sid="${esc(sid)}" data-uid="${esc(u)}" data-v="${v}" aria-pressed="${(a && a.coach_mark || "") === v}">${l}</button>`).join("")}</div>
     ${!sessOff(s) ? `<div class="btns"><button class="btn ghost" data-act="respFor" data-sid="${esc(sid)}" data-uid="${esc(u)}" data-v="yes">Zusage eintragen</button><button class="btn ghost" data-act="respFor" data-sid="${esc(sid)}" data-uid="${esc(u)}" data-v="no">Absage eintragen</button></div>` : ""}
@@ -3402,7 +3412,7 @@ const actions = {
   demoHintOk() { LS.set("la_demo_hint_seen", true); render(); },
   async demoExit() {
     // Beta-Test: „Neu starten“ setzt die ausgedachten Daten zurück (z. B. nach eigenen Test-Uploads)
-    if (BETA) { if (!await ask("Beta-Test neu starten?", "Alles, was du hier geändert oder hochgeladen hast, wird verworfen.", "Neu starten", true)) return; LS.del("la_demo_db_v13"); S.be = null; return boot(); }
+    if (BETA) { if (!await ask("Beta-Test neu starten?", "Alles, was du hier geändert oder hochgeladen hast, wird verworfen.", "Neu starten", true)) return; LS.del("la_demo_db_v14"); S.be = null; return boot(); }
     LS.del("la_mode"); S.be = null; S.user = null; S.me = null; boot();
   },
   async demoReset() {
