@@ -1,7 +1,7 @@
 #!/bin/sh
 # Setzt alles_in_einem_vNN.sql aus den Einzeldateien zusammen.
 # Bei jeder Änderung an einer SQL-Datei: SQL_VERSION um 1 erhöhen und in app.js REQUIRED_SQL anpassen.
-SQL_VERSION=16
+SQL_VERSION=17
 cd "$(dirname "$0")"
 rm -f alles_in_einem.sql alles_in_einem_v*.sql
 out="alles_in_einem_v$SQL_VERSION.sql"

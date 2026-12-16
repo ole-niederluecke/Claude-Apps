@@ -1,4 +1,4 @@
--- Trainingsgruppe App: Datenbank, Stand 16 (alle Teile 01–14 in einer Datei)
+-- Trainingsgruppe App: Datenbank, Stand 17 (alle Teile 01–14 in einer Datei)
 -- Einmal komplett im Supabase SQL-Editor ausführen. Geht für die Ersteinrichtung und für jedes Update:
 -- alle Teile dürfen mehrfach laufen, vorhandene Daten bleiben erhalten.
 -- Diese Datei wird aus 01_…sql bis 14_…sql zusammengesetzt; Änderungen bitte in den Einzeldateien machen.
@@ -1046,7 +1046,7 @@ create table if not exists public.attendance_weekly (
   attended   int not null default 0,   -- da gewesen
   n_yes      int not null default 0,   -- zugesagt
   n_no       int not null default 0,   -- abgesagt
-  n_open     int not null default 0,   -- keine Antwort
+  n_open     int not null default 0,   -- keine Rückmeldung
   n_late     int not null default 0,
   n_no_show  int not null default 0,
   n_flipped  int not null default 0,   -- erst zu-, dann abgesagt
@@ -1056,6 +1056,8 @@ create table if not exists public.attendance_weekly (
 );
 -- Absagen wegen Urlaub oder Heimatbesuch zählen nicht als Fehlen
 alter table public.attendance_weekly add column if not exists n_excused int not null default 0;
+-- Kurzfristig abgesagt: erst zugesagt, dann selbst weniger als 3 Stunden vor Trainingsbeginn abgesagt
+alter table public.attendance_weekly add column if not exists n_late_cancel int not null default 0;
 
 create or replace function public.jsonb_sum(a jsonb, b jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
@@ -1081,7 +1083,9 @@ begin
       exists (select 1 from public.injuries i where i.user_id = p.id and i.exclude_attendance
               and i.start_date <= s.session_date and (i.end_date is null or i.end_date >= s.session_date)) as inj,
       exists (select 1 from public.attendance_log l where l.session_id = s.id and l.user_id = p.id and l.status = 'yes') as had_yes,
-      (a.status = 'no' and ap.reason in ('urlaub', 'heimat')) is true as exc
+      (a.status = 'no' and ap.reason in ('urlaub', 'heimat')) is true as exc,
+      exists (select 1 from public.attendance_log l where l.session_id = s.id and l.user_id = p.id and l.status = 'no' and l.changed_by = p.id
+              and l.at >= ((s.session_date + coalesce(s.start_time, time '23:59')) at time zone 'Europe/Berlin') - interval '3 hours') as late_no
     from public.sessions s
     join public.profiles p on p.approved and coalesce(p.trains, p.role = 'athlete') and s.session_date >= p.created_at::date
     left join public.attendance a on a.session_id = s.id and a.user_id = p.id
@@ -1100,6 +1104,7 @@ begin
       count(*) filter (where not skip and coach_mark = 'late') as n_late,
       count(*) filter (where not skip and coach_mark = 'no_show') as n_no_show,
       count(*) filter (where not skip and status = 'no' and had_yes) as n_flipped,
+      count(*) filter (where not skip and status = 'no' and had_yes and late_no) as n_late_cancel,
       count(*) filter (where inj) as n_skipped,
       count(*) filter (where exc and not inj) as n_excused
     from pairs2 group by user_id, wk
@@ -1109,13 +1114,13 @@ begin
     from (select user_id, wk, coalesce(reason, 'ohne Angabe') as r, count(*) as c from pairs where not inj and status = 'no' group by 1, 2, 3) x
     group by user_id, wk
   )
-  insert into public.attendance_weekly as w (user_id, week_start, counted, attended, n_yes, n_no, n_open, n_late, n_no_show, n_flipped, n_skipped, n_excused, reasons)
-  select a.user_id, a.wk, a.counted, a.attended, a.n_yes, a.n_no, a.n_open, a.n_late, a.n_no_show, a.n_flipped, a.n_skipped, a.n_excused, coalesce(r.reasons, '{}')
+  insert into public.attendance_weekly as w (user_id, week_start, counted, attended, n_yes, n_no, n_open, n_late, n_no_show, n_flipped, n_late_cancel, n_skipped, n_excused, reasons)
+  select a.user_id, a.wk, a.counted, a.attended, a.n_yes, a.n_no, a.n_open, a.n_late, a.n_no_show, a.n_flipped, a.n_late_cancel, a.n_skipped, a.n_excused, coalesce(r.reasons, '{}')
   from agg a left join rsn r using (user_id, wk)
   on conflict (user_id, week_start) do update set
     counted = w.counted + excluded.counted, attended = w.attended + excluded.attended, n_yes = w.n_yes + excluded.n_yes,
     n_no = w.n_no + excluded.n_no, n_open = w.n_open + excluded.n_open, n_late = w.n_late + excluded.n_late,
-    n_no_show = w.n_no_show + excluded.n_no_show, n_flipped = w.n_flipped + excluded.n_flipped, n_skipped = w.n_skipped + excluded.n_skipped, n_excused = w.n_excused + excluded.n_excused,
+    n_no_show = w.n_no_show + excluded.n_no_show, n_flipped = w.n_flipped + excluded.n_flipped, n_late_cancel = w.n_late_cancel + excluded.n_late_cancel, n_skipped = w.n_skipped + excluded.n_skipped, n_excused = w.n_excused + excluded.n_excused,
     reasons = public.jsonb_sum(w.reasons, excluded.reasons);
 
   delete from public.sessions where session_date < cutoff;   -- Zu-/Absagen, Gründe und Verlauf fallen mit weg
@@ -1785,5 +1790,5 @@ create policy "meldungen: lesen" on public.competition_entries for select to aut
 
 -- ═════════════════════════ Stand ═════════════════════════
 -- Die App liest diese Nummer und zeigt dem Admin, wenn ein Update fehlt.
-create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 16 $$;
+create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 17 $$;
 grant execute on function public.sql_version() to anon, authenticated;
