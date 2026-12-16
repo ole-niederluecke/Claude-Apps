@@ -1,7 +1,8 @@
 {
-  "version": "13.12.2026 · 2",
+  "version": "16.12.2026 · 2",
   "notes": [
-    "Handy: die App zoomt beim Antippen von Eingabefeldern nicht mehr hinein und verrutscht nicht mehr seitlich",
-    "Verletzungen lassen sich bearbeiten (Stift neben dem Eintrag): Zeitraum, Bemerkung und ob Training und Tests angerechnet werden"
+    "Trainingsplan: oben schlanker, zeigt die aktuelle Saisonphase statt eines veralteten Ziels",
+    "Anmeldelisten lassen sich jederzeit oben rechts schließen, lange Namenslisten scrollen; kein versehentliches Zoomen mehr",
+    "Wettkämpfe: Gemeldete sehen, wer zugesagt hat; vergangene bleiben noch 2 Wochen sichtbar; Beteiligung wird erst später rot"
   ]
 }
