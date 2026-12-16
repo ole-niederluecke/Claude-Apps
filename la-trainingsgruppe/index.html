@@ -202,6 +202,7 @@ dialog h3{padding-right:40px}
 .dayhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dayname{font:700 1.15rem/1 var(--display);text-transform:uppercase;letter-spacing:.03em}
 .daytitle{font-weight:700;margin-top:6px;display:block}
+.daynote{margin:8px 2px 2px;padding:6px 10px;border-left:3px solid #00b0f0;background:color-mix(in srgb,#00b0f0 8%,transparent);border-radius:0 8px 8px 0;font-style:italic}
 .chip.solid{background:var(--accent);color:var(--on-accent)}
 .items{list-style:none;margin:8px 0 0;padding:0}
 .items li.gap{margin-top:10px}
@@ -232,6 +233,11 @@ table.grid td{border:1px solid var(--line);padding:5px 8px;vertical-align:top;wh
 .exvideo{width:100%;max-height:60vh;border-radius:12px;background:#000;margin:8px 0}
 .pre{white-space:pre-wrap}
 .maprow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.frow>.f{min-width:0}.frow select,.frow input{width:100%}
+@media (max-width:480px){.frow{grid-template-columns:1fr}}
+.impbox{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.impbox .checks{margin-top:6px}.impbox .hint{margin-top:4px}
+.impsum{margin:6px 0 0;padding-left:18px;font-size:.9rem}.impsum li{margin:2px 0}
 .maprow select{width:48%;min-height:40px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--fg);font:inherit;resize:vertical}
