@@ -1202,12 +1202,13 @@ function renderDays(days, mon, live) {
   const t = todayIso();
   return days.map(d => {
     const date = addDays(mon, d.day), sess = live ? S.sessions.filter(s => s.session_date === date && !sessOff(s)) : [];
-    const empty = !d.title && !d.items.length && !d.info;
+    const empty = !d.title && !d.items.length && !d.info && !(d.notes || []).length;
     const head = `<span class="dayname">${WDL[d.day]}</span>${live ? `<span class="muted small">${dm(date)}</span>` : ""}${dayChips(d.info, sess)}`;
     const body = `${(d.titleDetails || []).length ? `<div class="small muted">${d.titleDetails.map(esc).join(" · ")}</div>` : ""}
-      ${d.items.length ? `<ul class="items">${itemGroups(d).map(g => `<li class="grp ${g.pair ? "pair" : ""} ${g.warmup ? "warmup" : ""}">${g.warmup ? '<span class="wutag">Aufwärmen</span>' : ""}${g.items.map(it => itemHtml(it, live)).join("")}</li>`).join("")}</ul>` : ""}`;
+      ${d.items.length ? `<ul class="items">${itemGroups(d).map(g => `<li class="grp ${g.pair ? "pair" : ""} ${g.warmup ? "warmup" : ""}">${g.warmup ? '<span class="wutag">Aufwärmen</span>' : ""}${g.items.map(it => itemHtml(it, live)).join("")}</li>`).join("")}</ul>` : ""}
+      ${(d.notes || []).length ? `<div class="daynote small">${d.notes.map(esc).join(" ")}</div>` : ""}`;
     const tools = live ? dayTools(d, date) : "";
-    if (empty || !live || (!d.items.length && !tools)) return `<section class="daycard ${live && date === t ? "today" : ""} ${empty ? "empty" : ""}">
+    if (empty || !live || (!d.items.length && !tools && !(d.notes || []).length)) return `<section class="daycard ${live && date === t ? "today" : ""} ${empty ? "empty" : ""}">
       <div class="dayhead">${head}</div>${d.title ? `<div class="daytitle">${esc(d.title)}</div>` : ""}${body}${empty ? `<div class="small muted">Frei</div>` : ""}</section>`;
     const key = dayKey(mon, d.day), open = key in S.dayOpen ? S.dayOpen[key] : date === t;
     const n = d.items.filter(it => !itemKind(it.text)).length;
@@ -1229,28 +1230,15 @@ function viewArchive() {
   return `<div class="card flush">${S.plans.map(p => `<div class="row">
     <button class="grow rowbtn" data-act="openPlan" data-id="${esc(p.id)}"><span class="name">${esc(p.title || p.season || "Wochenplan")} ${cur.includes(p) ? '<span class="chip solid">aktuell</span>' : ""}</span>
       <span class="meta">${esc(planRange(p))}${(p.audience || "all") !== "all" ? " · für " + esc(audienceText(p)) : ""}</span></button>
-    ${p.file_path && canFile ? `<button class="btn sm ghost" data-act="planFileView" data-id="${esc(p.id)}" title="${esc(p.source_name || "Datei")}">Datei</button>` : ""}
+    ${p.file_path && canFile ? `<button class="btn sm ghost" data-act="planFileView" data-id="${esc(p.id)}" title="${esc(p.source_name || "Datei")} herunterladen">Datei</button>` : ""}
     ${isStaff() ? `<button class="iconbtn" data-act="planDelete" data-id="${esc(p.id)}" aria-label="Plan löschen">${ICON.trash}</button>` : ""}</div>`).join("")}</div>
-    <p class="small muted" style="margin:8px 4px">Ein Plan gilt in den Wochen, die beim Hochladen gewählt wurden. Gibt es in einer Woche mehrere Pläne, kann man zwischen ihnen wechseln. „Datei“ zeigt die hochgeladene Excel-Datei.</p>`;
+    <p class="small muted" style="margin:8px 4px">Ein Plan gilt in den Wochen, die beim Hochladen gewählt wurden. Gibt es in einer Woche mehrere Pläne, kann man zwischen ihnen wechseln. „Datei“ lädt die hochgeladene Excel-Datei herunter.</p>`;
 }
-// Hochgeladene Originaldatei: alle Tabellenblätter ansehen und herunterladen
-async function planFileSheet(p) {
-  sheet(`<h3>${esc(p.source_name || "Datei")}</h3><div class="muted">Lädt …</div>`);
-  try {
-    const buf = await S.be.planFile(p.file_path), tabs = (await XlsxPlan.readXlsx(buf)).filter(t => t.rows.some(r => r.some(Boolean)));
-    const show = k => {
-      $("#dlg-body").innerHTML = `<h3>${esc(p.source_name || "Datei")}</h3><p class="small muted">„${esc(p.title || "Wochenplan")}“ · ${esc(planRange(p))}</p>
-        ${tabs.length > 1 ? `<div class="chips" role="tablist">${tabs.map((t, i) => `<button class="chipbtn" data-ftab="${i}" aria-pressed="${i === k}">${esc(t.name)}</button>`).join("")}</div>` : ""}
-        ${tabs.length ? gridTable(tabs[k].rows) : `<p class="muted">Die Datei enthält keine Tabellen.</p>`}
-        <div class="btns"><button class="btn ghost" data-act="closeSheet">Schließen</button><button class="btn" id="fdl">Herunterladen</button></div>`;
-      document.querySelectorAll("[data-ftab]").forEach(b => b.onclick = () => show(Number(b.dataset.ftab)));
-      $("#fdl").onclick = () => {
-        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-        a.download = p.source_name || "plan.xlsx"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      };
-    };
-    show(0);
-  } catch (e) { $("#dlg-body").innerHTML = `<h3>${esc(p.source_name || "Datei")}</h3><p>${esc(deErr(e))}</p><div class="btns"><button class="btn ghost block" data-act="closeSheet">Schließen</button></div>`; }
+// Hochgeladene Originaldatei herunterladen
+async function planFileDownload(p) {
+  const buf = await S.be.planFile(p.file_path);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = p.source_name || "plan.xlsx"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 // Plan löschen, samt hochgeladener Datei
 async function removePlan(p) {
@@ -1356,7 +1344,7 @@ function viewAdminHelp() {
     <li><b>Beim oder nach dem Training:</b> Termin öffnen → in der Liste „Dabei“ direkt auf <i>Zu spät</i> oder <i>Nicht da</i> tippen (nochmal tippen nimmt es zurück). Fehlt eine Zu- oder Absage, Person antippen und nachtragen. Athleten können vergangene Trainings nicht mehr selbst ändern.</li>
     <li><b>Tempoläufe:</b> Die Athleten tragen ihre Zeiten selbst ein. Du siehst sie im Trainingsplan beim Tag („Zeiten der Gruppe“) und unter Leistung → Zeiten.</li>
     <li><b>Tests und Wettkämpfe:</b> Testwerte tragen die Athleten selbst ein; unter Leistung → Tests kannst du für die ganze Gruppe eintragen oder korrigieren. Wettkämpfe unter Termine → Saison &amp; Wettkämpfe anlegen und die Leute auswählen, die starten sollen.</li></ol>
-  <h4>Plan hochladen</h4><p>Beim Hochladen wählst du die <b>Woche</b> und wie lange der Plan <b>gilt</b> (Standard: nur diese Woche, auf Wunsch mehrere Wochen). Für die Wochen danach wird nichts angenommen: Ohne neuen Plan steht dort „noch kein Plan“, und du kannst den letzten Plan mit einem Tipp verlängern. Unter „Für wen“ legst du fest, ob der Plan für alle gilt, nur für Leute mit (oder ohne) Wettkampf in der Woche oder für einzelne Personen. Gibt es in diesen Wochen schon einen Plan, kreuzt du an, ob der neue ihn <b>ersetzt</b>; sonst gelten beide und man kann umschalten (die Testwoche steht vorne). Unten zeigt „So gilt es danach“, was in welcher Woche gilt. Steht „Test“ oder „WK“/„Wettkampf“ im Datei- oder Blattnamen, schlägt die App das schon vor, und eine erkannte Testwoche trägt sie auf Wunsch unter Saison &amp; Wettkämpfe ein. Mögliche Tippfehler schlägt die App vor; jeden Vorschlag kannst du abwählen oder ändern. Laufzeit und Zuordnung lassen sich später über „Ändern“ anpassen. Im Archiv öffnet „Datei“ die hochgeladene Excel-Datei. Löschst du einen Testwochen-Plan, verschwindet auch die dazugehörige Testwoche unter Saison &amp; Wettkämpfe.</p>
+  <h4>Plan hochladen</h4><p>Beim Hochladen wählst du die <b>Woche</b> und wie lange der Plan <b>gilt</b> (Standard: nur diese Woche, auf Wunsch mehrere Wochen). Für die Wochen danach wird nichts angenommen: Ohne neuen Plan steht dort „noch kein Plan“, und du kannst den letzten Plan mit einem Tipp verlängern. Unter „Für wen“ legst du fest, ob der Plan für alle gilt, nur für Leute mit (oder ohne) Wettkampf in der Woche oder für einzelne Personen. Gibt es in diesen Wochen schon einen Plan, kreuzt du an, ob der neue ihn <b>ersetzt</b>; sonst gelten beide und man kann umschalten (die Testwoche steht vorne). Unten zeigt „So gilt es danach“, was in welcher Woche gilt. Steht „Test“ oder „WK“/„Wettkampf“ im Datei- oder Blattnamen, schlägt die App das schon vor, und eine erkannte Testwoche trägt sie auf Wunsch unter Saison &amp; Wettkämpfe ein. Mögliche Tippfehler schlägt die App vor; jeden Vorschlag kannst du abwählen oder ändern. Laufzeit und Zuordnung lassen sich später über „Ändern“ anpassen. Im Archiv lädt „Datei“ die hochgeladene Excel-Datei herunter. Löschst du einen Testwochen-Plan, verschwindet auch die dazugehörige Testwoche unter Saison &amp; Wettkämpfe.</p>
   <h4>Rollen</h4><div class="tablewrap"><table class="grid roles"><tr><th></th><th>Athlet</th><th>Trainer</th><th>Admin</th></tr>
     ${R("Wochenplan ansehen, zu-/absagen, eigene Beteiligung und Verspätungen", 1, 1, 1)}${R("Eigene Testwerte, Laufzeiten und Wettkampfergebnisse eintragen, Feedback schicken", 1, 1, 1)}
     ${R("Eigenes Trainingstagebuch (sieht sonst niemand)", 1, 1, 1)}
@@ -3344,7 +3332,7 @@ const actions = {
         <div class="btns"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn">Speichern</button></div></form>`);
   },
   openPlanToday() { delete S.dayOpen[dayKey(mondayOf(todayIso()), dowOf(todayIso()))]; S.tab = "plan"; S.planView = "week"; S.planWeek = null; S.scrolledToday = false; LS.set("la_tab", "plan"); render(); },
-  planFileView(el) { const p = S.plans.find(x => x.id === el.dataset.id); if (p) planFileSheet(p); },
+  planFileView(el) { const p = S.plans.find(x => x.id === el.dataset.id); if (p) quiet(busy(null, () => planFileDownload(p))); },
   planExtend(el) {
     const p = S.plans.find(x => x.id === el.dataset.id), mon = S.planWeek || mondayOf(todayIso()); if (!p) return;
     quiet(busy(null, async () => { await S.be.updatePlan(p.id, { valid_to: mon, only_week: false }); S.plans = await S.be.plans(); await weekSheetsOf(mon); render(); toast(`„${p.title || "Wochenplan"}“ gilt jetzt auch in KW ${isoWeek(mon)}`); }));

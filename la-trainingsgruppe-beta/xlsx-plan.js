@@ -141,6 +141,38 @@
     return false;
   }
 
+  // Kurze Sätze, die sicher keine Übung sind („Fuß hat Pause…“, „reicht an Belastung für die Woche“) → Hinweis am Tag
+  const NOTE_WORDS = /\b(hat|haben|ist|sind|reicht|reichen|bitte|wenn|falls|nicht|kein|keine|soll|sollte|sollen|wird|werden|gibt|achtet|achte|denkt|denk|danach|damit|aber|heute|morgen|eure?|euch|ihr|du|dich|dir)\b/i;
+  function isNote(s) {
+    const t = s.trim();
+    if (/^[\d(]/.test(t) || t.length < 6) return false;
+    if (/(…|\.\.\.|!|\?)$/.test(t) && /\s/.test(t)) return true;
+    const words = t.split(/\s+/).filter(Boolean);
+    if (words.length < 4 || /\d/.test(t)) return false;
+    return /^[a-zäöü]/.test(t) || NOTE_WORDS.test(t);
+  }
+  // Überschrift eines Blocks, unter dem mehrere einzelne Übungen stehen (Athletik, Zirkel, Rumpfstabi …)
+  const BLOCK_RE = /^(athletik|zirkel|kraftzirkel|rumpfzirkel|stabi|rumpfstabi|rumpf|fußgymnastik|fussgymnastik|koordination|koordi|parcours|circuit|mobi|mobizirkel|mobilisation|sprungkraft|sprünge|spruenge|prävention|praevention)\b/i;
+  // Übungen ohne eigene Angaben direkt unter so einer Überschrift werden ihre nummerierten Teilübungen (wie „1) Käfer“)
+  function foldBlocks(items) {
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (BLOCK_RE.test(it.text) || /:$/.test(it.text)) {
+        let j = i + 1; const kids = [];
+        while (j < items.length && !items[j].gap && !items[j].details.length && !BLOCK_RE.test(items[j].text)) kids.push(items[j++]);
+        // die letzte Übung mit Angaben gehört noch dazu, wenn sie direkt anschließt
+        if (kids.length >= 2) {
+          const n0 = it.details.filter(d => /^\d{1,2}[).]/.test(d)).length;
+          kids.forEach((k, x) => it.details.push(`${n0 + x + 1}) ${k.text}`));
+          out.push(it); i = j - 1; continue;
+        }
+      }
+      out.push(it);
+    }
+    return out;
+  }
+
   function structureSheet(sheet) {
     const rows = sheet.rows;
     let hr = -1, cols = {};
@@ -176,7 +208,9 @@
       let i = 0;
       const first = cells[0] && cells[0].v, second = cells[1] && cells[1].v;
       const infoLike = v => v && (TIME_RE.test(v) || STATUS_RE.test(v) || /^[A-ZÄÖÜ]{2,5}\b/.test(v) && v.length <= 25);
-      if (first && infoLike(first) && (second || hasInfoRow)) {
+      const third = cells[2] && cells[2].v;
+      const rowInfo = hasInfoRow && first && second && !isDetail(second) && !(third && isDetail(third)) && first.length <= 40;
+      if (first && (infoLike(first) || rowInfo) && (second || hasInfoRow)) {
         day.info = first; i = 1;
         if (!second && hasInfoRow) { if (STATUS_RE.test(first)) { day.title = first; day.info = ""; } i = 2; }
       } else if (!first) {
@@ -192,11 +226,13 @@
         const v = cells[i].v;
         if (!v) { gap = true; continue; }
         if (v.length < 2 && !/\d/.test(v)) continue;   // verirrte Einzelbuchstaben
+        if (isNote(v)) { (day.notes = day.notes || []).push(v); continue; }
         if (cur && isDetail(v)) { cur.details.push(v); }
         else if (!cur && day.title && isDetail(v)) { (day.titleDetails = day.titleDetails || []).push(v); }
         else { cur = { text: v.replace(/\s*:\s*$/, ""), details: [] }; if (gap && day.items.length) cur.gap = true; day.items.push(cur); }
         gap = false;
       }
+      day.items = foldBlocks(day.items);
       days.push(day);
     }
     return { kind: "plan", name: sheet.name, season, subtitle, goal, days };
@@ -225,6 +261,6 @@
     return list;
   }
 
-  const api = { readXlsx, structureSheet, parsePlanFile, abbreviationsFrom, isDetail };
+  const api = { readXlsx, structureSheet, parsePlanFile, abbreviationsFrom, isDetail, isNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.XlsxPlan = api;
 })(typeof self !== "undefined" ? self : this);
