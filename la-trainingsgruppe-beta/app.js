@@ -1316,7 +1316,7 @@ function viewAdminHelp() {
     <p><b>Admin, der selbst trainiert:</b> Am einfachsten ein zweites Konto als Athlet anlegen. Supabase erlaubt jede E-Mail-Adresse nur einmal. Bei Gmail kommt <code>name+athlet@gmail.com</code> aber im selben Postfach an wie <code>name@gmail.com</code>, das Passwort darf gleich sein. Das neue Konto registrieren und mit dem Admin-Konto unter Mehr → Team freischalten. Alternativ: In „Mein Konto“ den Haken „Ich trainiere selbst mit“ setzen. Dann sehen dich die Athleten aber wieder.</p>
   <h4>Neue Mitglieder</h4><p>Wer den Link hat, kann sich registrieren, sieht aber nichts, bis ein Trainer oder Admin ihn unter <b>Mehr → Team</b> freischaltet. Schalte nur Leute frei, die du kennst. Trainer bekommen ihre Rolle im Profil (Name antippen → Rolle).</p>
   <h4>Trainingsanmeldung</h4><p>Athleten können erst zu-/absagen, wenn die Woche geöffnet ist. Trainer sagen nicht zu, können aber „Ich bin nicht da“ eintragen. Wer als Trainer selbst trainiert, setzt in „Mein Konto“ den Haken „Ich trainiere selbst mit“.</p>
-  <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Nicht da</i> (zugesagt, aber nicht gekommen). In der Übersicht steht das als „trotz Zusage nicht da“. Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
+  <h4>Verspätungen</h4><p>Ab dem Trainingstag erscheinen in der Liste „Dabei“ die Knöpfe <i>Zu spät</i> und <i>Nicht da</i> (zugesagt, aber nicht gekommen). In der Übersicht steht das als „Fehlen trotz Zusage“. Wer zu spät kam, zählt als anwesend. Die Person sieht ihre Verspätungen unter Leistung bei der Trainingsbeteiligung. In der Übersicht kannst du nach Verspätungen sortieren.</p>
   <h4>Testwerte</h4><p>Jeder trägt die eigenen Werte ein (Leistung → „Testwerte eintragen“). Korrigierst du einen Wert, gilt er als vom Trainer eingetragen und der Athlet kann ihn nicht mehr ändern. Soll ein Test nur vom Trainer eingetragen werden: Leistung → Normen → Test → „Wer trägt ein“.</p>
   <h4>Laufzeiten und Tagebuch</h4><p>An Tagen mit „Tempoläufe“ im Plan zeigt der aufgeklappte Tag den Knopf „Zeiten eintragen“. Die Strecken liest die App aus dem Plan (z. B. 6x120m). Läufe ohne Zeit bleiben beim Speichern offen, man kann also nach jedem Lauf zwischenspeichern. Zeiten sehen nur die Person selbst und Trainer/Admins. Das <b>Trainingstagebuch</b> schaltet jeder für sich in den Einstellungen ein. Gewichte vom letzten Mal lassen sich dort mit einem Tipp übernehmen. Gefühl, Notizen und Gewichte sieht nur die Person selbst – auch du nicht, und es ist nicht im Backup.</p>
   <h4>Saisonpause und Ausfall</h4><p><b>Saisonpause:</b> Termine → „+ Saisonpause“ (von–bis). In der Zeit fällt jedes Training aus und nichts zählt in die Statistik. <b>Einzelnes Training:</b> Termin antippen → „Training fällt aus“. Absagen wegen <i>Urlaub</i> oder <i>Heimatbesuch</i> zählen nicht als Fehlen.</p>
@@ -1827,21 +1827,21 @@ function viewOverview() {
     <div class="sortrow small muted">Sortieren: ${[["name", "Name"], ["rate", "Beteiligung"], ["late", "Verspätungen"], ["norm", "Normen"]].map(([k, l]) => `<button class="linkbtn small" data-act="statSort" data-v="${k}" ${S.statSort === k ? 'aria-pressed="true"' : ""}>${l}</button>`).join(" · ")}</div>
     <div class="card flush overview">${sorted.map(({ p, a, n, inj }) => `<button class="row" data-act="athleteOpen" data-id="${esc(p.id)}">
       <span class="grow"><span class="name">${esc(p.display_name)} ${inj ? '<span class="chip off">verletzt</span>' : ""}${a.late ? ` <span class="chip warnc">${a.late}× zu spät</span>` : ""}</span>
-      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.noShow ? ` · ${a.noShow}× trotz Zusage nicht da` : ""}${a.lateNo ? ` · ${a.lateNo}× kurzfristig abgesagt` : ""}</span>
+      <span class="meta">${esc(groupName(p.plan_group_id) || "keine Gruppe")}${a.counted ? ` · ${a.attended}/${a.counted} Trainings` : ""}${a.noShow ? ` · ${a.noShow}× trotz Zusage gefehlt` : ""}${a.lateNo ? ` · ${a.lateNo}× kurzfristig abgesagt` : ""}</span>
       ${rateBar(a.rate, true)}</span>
       <span class="statcol"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span class="small muted">${n.total || n.missing ? `Normen ${n.met}/${n.total + n.missing}` : "keine Norm"}</span></span>
       <span class="chev">${ICON.chev}</span></button>`).join("") || `<div class="row muted">Noch keine Athleten</div>`}</div>
     ${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war. Nicht da = abgesagt, keine Rückmeldung oder trotz Zusage nicht da (vom Trainer im Termin mit „Nicht da“ markiert). Kurzfristig abgesagt = erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt. Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
+    <p class="small muted" style="margin:8px 4px">Trainingsbeteiligung: Anteil der vergangenen gemeinsamen Trainings, bei denen jemand da war. Nicht da = abgesagt, keine Rückmeldung oder Fehlen trotz Zusage (vom Trainer im Termin mit „Nicht da“ markiert). Kurzfristig abgesagt = erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt. Zeiten mit Verletzung zählen nicht mit, wenn das so eingetragen ist. Verspätungen: beim Termin in der Liste „Dabei“ auf „Zu spät“ tippen. Normen: zuletzt gemessener Wert je Test.</p>`;
 }
 // Laptop: alle Athleten in einer Tabelle, Sortieren per Klick auf die Spalte, Export als CSV
 const OV_COLS = [
   ["name", "Name", r => r.p.display_name, "text"], ["group", "Gruppe", r => groupName(r.p.plan_group_id) || "", "text"],
   ["rate", "Beteiligung", r => r.a.rate ?? -1, "", "Anteil der gezählten Trainings, bei denen die Person da war"],
   ["att", "Da", r => r.a.attended, "", "Trainings da / gezählte Trainings"],
-  ["no", "Abgesagt", r => r.a.missNo, "", "Nicht da, weil abgesagt"], ["lateno", "Kurzfristig", r => r.a.lateNo, "", "Erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt (zählt auch bei „Abgesagt“)"],
+  ["no", "Abgesagt / davon kurzfristig", r => r.a.missNo + r.a.lateNo / 1000, "", "Abgesagt; dahinter, wie viele davon kurzfristig waren (erst zugesagt, dann weniger als 3 Stunden vor Trainingsbeginn abgesagt)"],
   ["open", "Keine Rückmeldung", r => r.a.missOpen, "", "Nicht da, ohne Zu- oder Absage"],
-  ["noshow", "Trotz Zusage", r => r.a.noShow, "", "Zugesagt, aber nicht da (im Termin mit „Nicht da“ markiert)"],
+  ["noshow", "Fehlen trotz Zusage", r => r.a.noShow, "", "Zugesagt, aber nicht da (im Termin mit „Nicht da“ markiert)"],
   ["late", "Zu spät", r => r.a.late, "", "Da, aber zu spät (zählt als da)"],
   ["norm", "Normen", r => r.n.total + r.n.missing ? r.n.met / (r.n.total + r.n.missing) : -1]
 ];
@@ -1863,15 +1863,15 @@ function overviewTable(rows, t) {
     ${sorted.map(r => { const { p, a, n, inj } = r; return `<tr data-act="athleteOpen" data-id="${esc(p.id)}" tabindex="0">
       <td><b>${esc(p.display_name)}</b>${inj ? ' <span class="chip off">verletzt</span>' : ""}</td><td class="muted">${esc(groupName(p.plan_group_id) || "–")}</td>
       <td class="num ratecell">${rateBar(a.rate)}<b>${a.rate == null ? "–" : a.rate + " %"}</b></td><td class="num">${a.counted ? `${a.attended}/${a.counted}` : "–"}</td>
-      ${num(a.missNo)}${num(a.lateNo, 1)}${num(a.missOpen)}${num(a.noShow, 1)}${num(a.late, 1)}
+      <td class="num">${a.missNo || '<span class="muted">0</span>'}${a.lateNo ? ` / <span class="kfr" title="davon kurzfristig abgesagt">${a.lateNo}</span>` : ""}</td>${num(a.missOpen)}${num(a.noShow, 1)}${num(a.late, 1)}
       <td class="num">${n.total || n.missing ? `${n.met}/${n.total + n.missing}` : '<span class="muted">–</span>'}</td></tr>`; }).join("") || `<tr><td colspan="${OV_COLS.length}" class="muted">Noch keine Athleten</td></tr>`}
     </tbody></table></div>${RATE_LEGEND}
-    <p class="small muted" style="margin:8px 4px"><b>Da</b> zeigt Trainings da / gezählte Trainings. Die übrigen teilen sich auf in abgesagt, keine Rückmeldung und trotz Zusage nicht da (im Termin mit „Nicht da“ markiert). Kurzfristig = erst zugesagt, dann weniger als 3 Stunden vor Beginn abgesagt. Zu spät zählt als da. Urlaub/Heimatbesuch und Verletzungszeiten (wenn so eingetragen) zählen gar nicht. Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. </p>`;
+    <p class="small muted" style="margin:8px 4px"><b>Da</b> zeigt Trainings da / gezählte Trainings. Die übrigen teilen sich auf in abgesagt, keine Rückmeldung und Fehlen trotz Zusage (im Termin mit „Nicht da“ markiert). Bei „Abgesagt“ steht farbig dahinter, wie viele davon kurzfristig waren (erst zugesagt, dann weniger als 3 Stunden vor Beginn abgesagt). Zu spät zählt als da. Urlaub/Heimatbesuch und Verletzungszeiten (wenn so eingetragen) zählen gar nicht. Zeile anklicken für Details (Absagegründe, Verletzungen, Tests). Spaltenkopf anklicken zum Sortieren, nochmal klicken dreht die Reihenfolge. </p>`;
 }
 function ovCsv() {
   const rows = overviewRows(trainees().map(p => ({ p, a: attendanceStats(p.id, S.stats.sessions, S.stats.att), n: normStatus(p.id), inj: currentInjury(p.id) })));
   const q = v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Abgesagt", "davon kurzfristig", "Keine Rückmeldung", "Trotz Zusage nicht da", "Zu spät", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Verletzt", "Absagegründe"];
+  const head = ["Name", "Gruppe", "Beteiligung %", "Trainings da", "Trainings gezählt", "Abgesagt", "davon kurzfristig", "Keine Rückmeldung", "Fehlen trotz Zusage", "Zu spät", "Urlaub/Heimat", "Normen erfüllt", "Normen gesamt", "Verletzt", "Absagegründe"];
   const lines = rows.map(({ p, a, n, inj }) => [p.display_name, groupName(p.plan_group_id) || "", a.rate ?? "", a.attended, a.counted, a.missNo, a.lateNo, a.missOpen, a.noShow, a.late, a.excused, n.met, n.total + n.missing, inj ? "ja" : "",
     Object.entries(a.reasons).map(([k, v]) => `${v}x ${REASONS[k] || k}`).join(", ")].map(q).join(";"));
   return "\ufeff" + [head.join(";"), ...lines].join("\r\n");
@@ -2581,7 +2581,7 @@ function athleteSheet(u) {
     <div class="card"><div class="small muted" style="margin-bottom:6px">Trainingsbeteiligung (${esc(STAT_RANGES[S.statRange][0])})</div>
       <div class="stats four"><div class="stat"><b>${rateDot(a.rate)}${a.rate == null ? "–" : a.rate + " %"}</b><span>${a.attended}/${a.counted} Trainings</span></div>
       <div class="stat ${a.late ? "warn" : ""}"><b>${a.late}</b><span>zu spät</span></div>
-      <div class="stat ${a.lateNo ? "warn" : ""}"><b>${a.lateNo}</b><span>kurzfristig abgesagt</span></div><div class="stat ${a.noShow ? "warn" : ""}"><b>${a.noShow}</b><span>trotz Zusage nicht da</span></div></div>
+      <div class="stat ${a.lateNo ? "warn" : ""}"><b>${a.lateNo}</b><span>kurzfristig abgesagt</span></div><div class="stat ${a.noShow ? "warn" : ""}"><b>${a.noShow}</b><span>Fehlen trotz Zusage</span></div></div>
       <p class="small" style="margin:10px 0 0">${[a.missed && "<b>Nicht da:</b> " + missedParts(a), reasons && "<b>Absagegründe:</b> " + reasons, a.excused && a.excused + "× Urlaub/Heimatbesuch (zählt nicht)", a.excluded && a.excluded + " Trainings wegen Verletzung nicht gezählt"].filter(Boolean).join(" · ") || "Keine Auffälligkeiten."}</p>
       ${a.recent.length ? `<div class="subhead" style="padding-left:0">Absagen der letzten 2 Wochen</div>${a.recent.slice().reverse().map(r => `<div class="small">${fmtDay(r.date)}: <b>${esc(REASONS[r.reason] || "ohne Grund")}</b>${r.note ? " – " + esc(r.note) : ""}</div>`).join("")}<p class="small muted" style="margin:6px 0 0">Ältere Absagen werden nur noch gezählt, ohne Datum und Text.</p>` : ""}</div>
     <form data-form="ainfo" data-uid="${esc(u)}" class="card"><div class="small muted" style="margin-bottom:6px">Für die Normen</div>
