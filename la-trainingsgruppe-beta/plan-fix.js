@@ -3,7 +3,9 @@
 //  • doppelt getippter Wortteil („Ausfallschrittschritte“ → „Ausfallschritte“),
 //  • genau ein bekanntes Wort ist nur einen Tastendruck entfernt (ein Buchstabe zu viel, zu wenig, falsch oder vertauscht),
 //    der Fehler steckt mitten im Wort (keine Endungen wie Hürde/Hürden) und es ist kein Umlaut-Unterschied,
-//  • überflüssige Leerzeichen am Schrägstrich zwischen zwei Wörtern („Rad /Ergo“, „Rad / Ergo“ → „Rad/Ergo“), doppelte Leerzeichen.
+//  • überflüssige Leerzeichen am Schrägstrich zwischen zwei Wörtern („Rad /Ergo“, „Rad / Ergo“ → „Rad/Ergo“).
+// Jede Korrektur ist nur ein Vorschlag: Der Trainer kann sie beim Hochladen einzeln abwählen oder ändern (applyFixes).
+// Doppelte Leerzeichen fallen immer weg (unsichtbar, ändert nichts am Inhalt).
 // Bekannte Wörter: Trainingswortschatz und Orte unten, Übungen aus der Übungssammlung, Wörter, die im Plan mehrfach vorkommen.
 // Läuft im Browser und in Node (für Tests).
 (function (root) {
@@ -108,48 +110,56 @@
       if (d.start < 2) return null;                       // Fehler ganz vorne: zu unsicher
       return k;
     }
-    function fixText(s, fixes) {
-      if (!s) return s;
-      let t = String(s);
-      const before = t;
-      t = t.replace(/ {2,}/g, " ");
+    // Sammelt Vorschläge für einen Text (ändert nichts): Wort → Wort und Schrägstrich-Stellen → ohne Leerzeichen
+    function suggest(s, out) {
+      if (!s) return;
+      const t = String(s).replace(/ {2,}/g, " ");
+      const slash = (re, fn) => t.replace(re, (...m) => { const to = fn(...m); if (to !== m[0]) out.push({ from: m[0], to, kind: "space" }); return m[0]; });
       // Schrägstrich mit Leerzeichen nur auf einer Seite
-      t = t.replace(new RegExp(`([${LETTERS}]{2,}) \\/(?=[${LETTERS}]{2,})`, "g"), "$1/");
-      t = t.replace(new RegExp(`([${LETTERS}]{2,})\\/ (?=[${LETTERS}]{2,})`, "g"), "$1/");
-      // „Rad / Ergo“: Leerzeichen auf beiden Seiten nur entfernen, wenn links und rechts je ein einzelnes Wort steht
+      slash(new RegExp(`[${LETTERS}]{2,} \\/[${LETTERS}]{2,}`, "g"), m => m.replace(" /", "/"));
+      slash(new RegExp(`[${LETTERS}]{2,}\\/ [${LETTERS}]{2,}`, "g"), m => m.replace("/ ", "/"));
+      // „Rad / Ergo“: nur wenn links und rechts je ein einzelnes Wort steht
       // (bei „Kniebeuge rückwärts / Ausfallschritt vorwärts“ trennt der Strich ganze Ausdrücke und bleibt, wie er ist)
-      t = t.replace(new RegExp(`([${LETTERS}]{2,}) \\/ ([${LETTERS}]{2,})`, "g"), (m, a, b, off, str) => {
+      slash(new RegExp(`[${LETTERS}]{2,} \\/ [${LETTERS}]{2,}`, "g"), (m, off, str) => {
         const before = str.slice(0, off), after = str.slice(off + m.length);
-        return new RegExp(`[${LETTERS}] $`).test(before) || new RegExp(`^ [${LETTERS}]`).test(after) ? m : a + "/" + b;
+        return new RegExp(`[${LETTERS}] $`).test(before) || new RegExp(`^ [${LETTERS}]`).test(after) ? m : m.replace(" / ", "/");
       });
-      if (t !== before && fixes) fixes.push({ from: before.trim(), to: t.trim(), kind: "space" });
-      return t.replace(WORD_RE, w => {
-        const f = fixWord(w); if (!f) return w;
-        const fixed = keepCase(w, f);
-        if (fixes) fixes.push({ from: w, to: fixed, kind: "word" });
-        return fixed;
-      });
+      t.replace(WORD_RE, w => { const f = fixWord(w); if (f) out.push({ from: w, to: keepCase(w, f), kind: "word" }); return w; });
     }
-    return { fixText, fixWord };
+    return { suggest, fixWord };
   }
 
-  // Wendet die Korrekturen auf alle Blätter an. Gibt Kopien zurück plus eine Liste „vorher → nachher“ (zusammengefasst).
+  // Wendet ausgewählte Korrekturen an: [{from, to}] (Wörter ganz, Schrägstrich-Stellen als Textstück). Doppelte Leerzeichen fallen immer weg.
+  function applyFixes(plans, rules) {
+    const words = new Map(), bits = [];
+    (rules || []).forEach(r => { if (!r || !r.from || r.to == null || r.from === r.to) return; if (r.kind === "space") bits.push(r); else words.set(r.from, r.to); });
+    const fix = s => {
+      if (!s) return s;
+      let t = String(s).replace(/ {2,}/g, " ");
+      bits.forEach(r => { t = t.split(r.from).join(r.to); });
+      return words.size ? t.replace(WORD_RE, w => words.has(w) ? words.get(w) : w) : t;
+    };
+    return plans.map(p => Object.assign({}, p, {
+      goal: fix(p.goal),
+      days: p.days.map(d => Object.assign({}, d, {
+        title: fix(d.title), info: fix(d.info),
+        items: d.items.map(it => Object.assign({}, it, { text: fix(it.text), details: (it.details || []).map(fix) }))
+      }))
+    }));
+  }
+
+  // Vorschläge für alle Blätter (je Fehler einmal, mit Anzahl) und die Pläne mit allen Vorschlägen angewendet
   function fixPlans(plans, extraWords) {
     const corpus = [];
     plans.forEach(p => p.days.forEach(d => { corpus.push(d.title, d.info); d.items.forEach(it => { corpus.push(it.text, ...(it.details || [])); }); }));
     const fx = makeFixer(extraWords, corpus), raw = [];
-    const out = plans.map(p => Object.assign({}, p, {
-      goal: fx.fixText(p.goal, raw),
-      days: p.days.map(d => Object.assign({}, d, {
-        title: fx.fixText(d.title, raw), info: fx.fixText(d.info, raw),
-        items: d.items.map(it => Object.assign({}, it, { text: fx.fixText(it.text, raw), details: (it.details || []).map(x => fx.fixText(x, raw)) }))
-      }))
-    }));
+    plans.forEach(p => { fx.suggest(p.goal, raw); p.days.forEach(d => { fx.suggest(d.title, raw); fx.suggest(d.info, raw); d.items.forEach(it => { fx.suggest(it.text, raw); (it.details || []).forEach(x => fx.suggest(x, raw)); }); }); });
     const sum = {};
-    raw.forEach(f => { const k = f.from + "\u0000" + f.to; sum[k] = sum[k] || Object.assign({ n: 0 }, f); sum[k].n++; });
-    return { plans: out, fixes: Object.values(sum) };
+    raw.forEach(f => { const k = f.kind + "\u0000" + f.from + "\u0000" + f.to; sum[k] = sum[k] || Object.assign({ n: 0 }, f); sum[k].n++; });
+    const fixes = Object.values(sum);
+    return { plans: applyFixes(plans, fixes), fixes };
   }
 
-  const api = { fixPlans, makeFixer, dist1, WORDS };
+  const api = { fixPlans, applyFixes, makeFixer, dist1, WORDS };
   if (typeof module === "object" && module.exports) module.exports = api; else root.PlanFix = api;
 })(typeof self !== "undefined" ? self : this);
