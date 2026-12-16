@@ -1,8 +1,4 @@
 {
-  "version": "16.12.2026 · 2",
-  "notes": [
-    "Trainingsplan: oben schlanker, zeigt die aktuelle Saisonphase statt eines veralteten Ziels",
-    "Anmeldelisten lassen sich jederzeit oben rechts schließen, lange Namenslisten scrollen; kein versehentliches Zoomen mehr",
-    "Wettkämpfe: Gemeldete sehen, wer zugesagt hat; vergangene bleiben noch 2 Wochen sichtbar; Beteiligung wird erst später rot"
-  ]
+  "version": "16.12.2026 · 3",
+  "notes": []
 }
