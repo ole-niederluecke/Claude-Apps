@@ -1852,7 +1852,7 @@ function overviewRows(rows) {
 function overviewTable(rows, t) {
   const sorted = overviewRows(rows), cur = S.statSort || "name";
   const th = ([k, l, , type, tip]) => `<th class="${type === "text" ? "" : "num"}"${tip ? ` title="${esc(tip)}"` : ""}><button class="thbtn" data-act="statSort" data-v="${k}" aria-pressed="${cur === k}">${l}${cur === k ? (S.statDir === "asc" || (!S.statDir && type === "text") ? " ▲" : " ▼") : ""}</button></th>`;
-  const num = (v, warn) => `<td class="num ${v && warn ? "warnc" : ""}">${v || '<span class="muted">0</span>'}</td>`;
+  const num = (v, warn) => `<td class="num">${!v ? '<span class="muted">0</span>' : warn ? `<span class="kfr">${v}</span>` : v}</td>`;
   return `<div class="widehead"><div class="seg">${t.seg}</div><button class="btn sm ghost" data-act="ovExport">Als CSV (Excel)</button></div>
     <div class="stats four" style="margin-bottom:12px">
       <div class="stat"><b>${rateDot(t.avg)}${t.avg == null ? "–" : t.avg + " %"}</b><span>Ø Beteiligung</span></div>
