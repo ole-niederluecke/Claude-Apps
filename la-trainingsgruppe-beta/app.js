@@ -1,7 +1,7 @@
 "use strict";
-const VERSION = "16.12.2026 · 1";   // muss mit "version" in version.json übereinstimmen
+const VERSION = "16.12.2026 · 2";   // muss mit "version" in version.json übereinstimmen
 // Stand der Datenbank, den diese App-Version braucht (= Nummer in supabase/alles_in_einem_vNN.sql)
-const REQUIRED_SQL = 15;
+const REQUIRED_SQL = 16;
 const APP_ID = "la-trainingsgruppe";
 
 /* ───────────── Hilfen ───────────── */
@@ -639,6 +639,8 @@ function makeDemoBackend() {
     async list(table) {
       needMember(); const R = DEMO_RULES[table]; const rows = db[table] || [];
       let vis = rows.filter(r => R.read === "self" ? r.user_id === me() : (R.read === "member" || (R.read === "adminSelf" ? myRole() === "admin" : staff()) || r.user_id === me()));
+      // wie „meldungen: lesen“ (SQL Teil 14): Gemeldete sehen, wer für ihren Wettkampf zugesagt hat
+      if (table === "competition_entries" && !staff()) vis = rows.filter(r => r.user_id === me() || (r.status === "zugesagt" && rows.some(x => x.entry_id === r.entry_id && x.user_id === me())));
       if (table === "calendar_entries" && !staff()) vis = vis.filter(e => e.kind !== "wettkampf" || (db.competition_entries || []).some(c => c.entry_id === e.id && c.user_id === me()));
       const ord = ORDER[table] || [];
       return clone(vis.slice().sort((a, b) => { for (const k of ord) { const c = String(a[k] ?? "").localeCompare(String(b[k] ?? ""), "de", { numeric: true }); if (c) return c; } return 0; }));
@@ -754,12 +756,21 @@ async function refresh() {
    Ein dauerhafter Plan gilt ab seiner Woche, bis ein neuerer dauerhafter Plan kommt (mehrere aus derselben Woche gelten zusammen).
    Pläne „nur diese Woche“ (Testwoche, Wettkampfwoche …) kommen in ihrer Woche dazu. Ist so ein Plan „für alle“,
    ersetzt er in dieser Woche die dauerhaften Pläne. Wer welchen Plan zuerst sieht, regelt sheetScore(). */
+const isTestPlan = p => !!p && /test/i.test(p.title || "");
+// Testwochen-Einträge im Kalender, die zu einem Testwochen-Plan gehören (überschneiden die Woche des Plans; nur wenn es dort keinen anderen Testwochen-Plan gibt)
+function testWeekOf(p) {
+  if (!isTestPlan(p) || S.plans.some(x => x.id !== p.id && x.valid_from === p.valid_from && isTestPlan(x))) return [];
+  const end = addDays(p.valid_from, 6);
+  return S.calendar.filter(e => e.kind === "testwoche" && e.start_date <= end && (e.end_date || e.start_date) >= p.valid_from);
+}
 const isExtraPlan = p => !!p && (p.only_week || (p.audience || "all") !== "all");
 function plansForWeek(mon) {
   const base = S.plans.find(p => !p.only_week && p.valid_from <= mon);
   const lasting = base ? S.plans.filter(p => !p.only_week && p.valid_from === base.valid_from) : [];
   const extra = S.plans.filter(p => p.only_week && p.valid_from === mon);
-  return extra.some(p => (p.audience || "all") === "all") ? extra : [...extra, ...lasting];
+  const list = extra.some(p => (p.audience || "all") === "all") ? extra : [...extra, ...lasting];
+  // Testwoche steht in der Auswahl immer vorne
+  return list.map((p, i) => [p, i]).sort((a, b) => isTestPlan(b[0]) - isTestPlan(a[0]) || a[1] - b[1]).map(x => x[0]);
 }
 const planForWeek = mon => plansForWeek(mon)[0] || null;
 async function sheetsOf(plan) {
@@ -1059,9 +1070,9 @@ function viewPlan() {
   const sh = defaultSheet(sheets, mon), plan = sh ? sh._plan : plans[0];
   // Kopf: aktuelle Phase aus „Saison & Wettkämpfe“ statt Saisonname aus der Excel-Datei; Ziel nur, wenn es noch aktuell ist
   const day = mon === mondayOf(todayIso()) ? todayIso() : mon, phase = phaseOn(day) || phaseOn(addDays(mon, 6));
-  const since = plan.only_week ? "nur diese Woche" : plan.valid_from !== mon ? `seit ${weekLabel(plan.valid_from).split(" · ")[0]}` : "neu diese Woche";
+  const since = !plan.only_week && plan.valid_from !== mon ? `seit ${weekLabel(plan.valid_from).split(" · ")[0]}` : "";
   const goal = goalFresh(plan.goal, day, phase) ? plan.goal : "";
-  html += `<div class="planhead"><div class="grow"><b>${esc(phase ? phase.title : plan.title || plan.season || "Wochenplan")}</b> <span class="small muted">· ${since}</span>
+  html += `<div class="planhead"><div class="grow"><b>${esc(phase ? phase.title : plan.title || plan.season || "Wochenplan")}</b>${since ? ` <span class="small muted">· ${since}</span>` : ""}
     ${goal ? `<div class="small"><span class="muted">Ziel:</span> ${esc(goal)}</div>` : ""}</div>${upload}</div>`;
   if (!sheets.length) return html + `<div class="card muted">Für dich ist in diesem Plan kein Blatt freigegeben. Frag deinen Trainer, welcher Trainingsgruppe du zugeordnet bist.</div>`;
   // Eine Chip-Reihe für alle Blätter der Woche; bei mehreren Plänen steht der Plantitel davor
@@ -1264,7 +1275,7 @@ function viewAdminHelp() {
     <li><b>Beim oder nach dem Training:</b> Termin öffnen → in der Liste „Dabei“ direkt auf <i>Zu spät</i> oder <i>Fehlt</i> tippen (nochmal tippen nimmt es zurück). Fehlt eine Zu- oder Absage, Person antippen und nachtragen. Athleten können vergangene Trainings nicht mehr selbst ändern.</li>
     <li><b>Tempoläufe:</b> Die Athleten tragen ihre Zeiten selbst ein. Du siehst sie im Trainingsplan beim Tag („Zeiten der Gruppe“) und unter Leistung → Zeiten.</li>
     <li><b>Tests und Wettkämpfe:</b> Testwerte tragen die Athleten selbst ein; unter Leistung → Tests kannst du für die ganze Gruppe eintragen oder korrigieren. Wettkämpfe unter Termine → Saison &amp; Wettkämpfe anlegen und die Leute auswählen, die starten sollen.</li></ol>
-  <h4>Mehrere Pläne in einer Woche</h4><p>Beim Hochladen wählst du, <b>für wen</b> der Plan gilt (alle, alle mit Wettkampf-Zusage in dieser Woche, alle ohne Wettkampf, einzelne Personen) und ob er <b>nur in dieser Woche</b> gilt. Ein Plan „nur diese Woche“ für alle (z. B. Testwoche) ersetzt in dieser Woche den normalen Plan; ein Plan nur für einige kommt dazu. Danach gilt automatisch wieder der normale Plan. Jeder sieht seinen Plan zuerst (★), die anderen lassen sich antippen. Steht „Test“ oder „WK“/„Wettkampf“ im Datei- oder Blattnamen, schlägt die App das schon vor, und eine erkannte Testwoche trägt sie auf Wunsch unter Saison &amp; Wettkämpfe ein. Eindeutige Tippfehler (z. B. „Dortmnund“) korrigiert die App beim Hochladen und zeigt vorher, was sie ändert; im Zweifel bleibt der Text, wie er ist.</p>
+  <h4>Mehrere Pläne in einer Woche</h4><p>Beim Hochladen wählst du, <b>für wen</b> der Plan gilt (alle, alle mit Wettkampf-Zusage in dieser Woche, alle ohne Wettkampf, einzelne Personen) und ob er <b>nur in dieser Woche</b> gilt. Ein Plan „nur diese Woche“ für alle (z. B. Testwoche) ersetzt in dieser Woche den normalen Plan; ein Plan nur für einige kommt dazu. Danach gilt automatisch wieder der normale Plan. Jeder sieht seinen Plan zuerst (★), die anderen lassen sich antippen. Steht „Test“ oder „WK“/„Wettkampf“ im Datei- oder Blattnamen, schlägt die App das schon vor, und eine erkannte Testwoche trägt sie auf Wunsch unter Saison &amp; Wettkämpfe ein. Mögliche Tippfehler (z. B. „Dortmnund“) schlägt die App beim Hochladen vor. Unter „mögliche Tippfehler“ kannst du jeden Vorschlag abwählen oder selbst ändern; im Zweifel bleibt der Text, wie er ist. Löschst du einen Testwochen-Plan, verschwindet auch die dazugehörige Testwoche unter Saison &amp; Wettkämpfe.</p>
   <h4>Rollen</h4><div class="tablewrap"><table class="grid roles"><tr><th></th><th>Athlet</th><th>Trainer</th><th>Admin</th></tr>
     ${R("Wochenplan ansehen, zu-/absagen, eigene Beteiligung und Verspätungen", 1, 1, 1)}${R("Eigene Testwerte, Laufzeiten und Wettkampfergebnisse eintragen, Feedback schicken", 1, 1, 1)}
     ${R("Eigenes Trainingstagebuch (sieht sonst niemand)", 1, 1, 1)}
@@ -1988,9 +1999,11 @@ function viewSeason() {
   const entryRow = e => {
     const inv = invitesOf(e.id), mine = myInvite(e.id);
     const staffInfo = e.kind === "wettkampf" && isStaff() ? (inv.length ? `${inv.length} gemeldet · ${inv.filter(i => i.status === "zugesagt").length} zugesagt${inv.some(i => i.status === "angefragt") ? ` · ${inv.filter(i => i.status === "angefragt").length} offen` : ""}` : "noch niemand gemeldet") : "";
+    const nYes = inv.filter(i => i.status === "zugesagt").length;
+    const athInfo = e.kind === "wettkampf" && !isStaff() && mine && nYes ? `${nYes} zugesagt` : "";
     const tag = e.kind === "wettkampf" && !isStaff() && mine ? `<span class="chip ${mine.status === "zugesagt" ? "ok" : mine.status === "abgesagt" ? "off" : "warnc"}">${INV_LABEL[mine.status]}</span>` : "";
     return `<button class="row" data-act="calOpen" data-id="${esc(e.id)}"><span class="kind ${e.kind}">${KIND_LABEL[e.kind]}</span>
-    <span class="grow"><span class="name">${esc(e.title)}</span><span class="meta">${(e.end_date || e.start_date) < t ? "vorbei · " : ""}${fmtDay(e.start_date)}${e.end_date && e.end_date !== e.start_date ? " – " + fmtDay(e.end_date) : ""}${e.location ? " · " + esc(e.location) : ""}</span>${staffInfo ? `<span class="meta">${esc(staffInfo)}</span>` : ""}</span>${tag}<span class="chev">${ICON.chev}</span></button>`;
+    <span class="grow"><span class="name">${esc(e.title)}</span><span class="meta">${(e.end_date || e.start_date) < t ? "vorbei · " : ""}${fmtDay(e.start_date)}${e.end_date && e.end_date !== e.start_date ? " – " + fmtDay(e.end_date) : ""}${e.location ? " · " + esc(e.location) : ""}</span>${staffInfo || athInfo ? `<span class="meta">${esc(staffInfo || athInfo)}</span>` : ""}</span>${tag}<span class="chev">${ICON.chev}</span></button>`;
   };
   const months = {};
   upcoming.forEach(e => { const k = e.start_date.slice(0, 7); (months[k] = months[k] || []).push(e); });
@@ -2610,12 +2623,16 @@ function calSheet(id, kind) {
   const e = id ? S.calendar.find(x => x.id === id) : { kind: kind || "wettkampf", title: kind === "pause" ? "Saisonpause" : "", start_date: todayIso(), end_date: kind === "pause" ? addDays(todayIso(), 13) : null, location: "", note: "" };
   if (id && !isStaff()) {
     const res = S.comps.filter(c => c.entry_id === id), mine = myInvite(id);
+    const yes = e.kind === "wettkampf" ? invitesOf(id).filter(c => c.status === "zugesagt").map(c => c.user_id === S.me.id ? "du" : (person(c.user_id) || {}).display_name).filter(Boolean)
+      .sort((a, b) => (a === "du") - (b === "du") || a.localeCompare(b, "de")) : [];
     sheet(`<h3>${esc(e.title)}</h3><p class="small muted">${KIND_LABEL[e.kind]} · ${fmtLong(e.start_date)}${e.end_date && e.end_date !== e.start_date ? " – " + fmtLong(e.end_date) : ""}${e.location ? " · " + esc(e.location) : ""}</p>
       ${e.note ? `<p class="pre">${esc(e.note)}</p>` : ""}
       ${mine ? `<div class="card"><div class="small muted">Der Trainer möchte dich melden${mine.status !== "angefragt" ? ` · du hast <b>${INV_LABEL[mine.status]}</b>` : ""}</div>
         <div class="resp"><button class="${mine.status === "zugesagt" ? "on yes" : ""}" data-act="invAnswer" data-id="${esc(id)}" data-v="zugesagt">${ICON.check} Ich bin dabei</button>
         <button class="${mine.status === "abgesagt" ? "on no" : ""}" data-act="invAnswer" data-id="${esc(id)}" data-v="abgesagt">${ICON.x} Lieber nicht</button></div>
         <p class="small muted" style="margin:8px 0 0">Absprachen dazu laufen über WhatsApp. Der Trainer kann die Meldung danach noch anpassen.</p></div>` : ""}
+      ${yes.length ? `<div class="card"><div class="small muted">Zugesagt haben (${yes.length})</div><div style="margin-top:4px">${yes.map(n => esc(n)).join(", ")}</div>
+        <p class="small muted" style="margin:6px 0 0">Z. B. um Fahrgemeinschaften abzusprechen.</p></div>` : ""}
       ${res.length ? `<div class="card flush">${res.map(c => `<div class="row"><span class="grow"><span class="name">${esc((person(c.user_id) || {}).display_name || "?")}</span><span class="meta">${esc(c.discipline)}</span></span><span class="val">${esc(c.result)}</span></div>`).join("")}</div>` : ""}
       <div class="btns">${e.kind === "wettkampf" ? `<button class="btn" data-act="compNewFor" data-id="${esc(id)}">Mein Ergebnis eintragen</button>` : ""}<button class="btn ghost" data-act="closeSheet">Schließen</button></div>`);
     return;
@@ -2633,7 +2650,7 @@ function calSheet(id, kind) {
       <label class="f"><span>Bis <span class="muted">(optional)</span></span><input type="date" name="end" value="${esc(e.end_date || "")}" data-change="calEnd"></label></div>
       <label class="f not-phase"><span>Ort</span><input type="text" name="location" maxlength="120" value="${esc(e.location)}"></label>
       <label class="f"><span>Notiz</span><input type="text" name="note" maxlength="500" value="${esc(e.note)}"></label>
-      <div class="only-wettkampf"><div class="small muted" style="margin:2px 0 6px">Wen möchtest du melden? Die Personen sehen den Wettkampf und können zusagen oder ablehnen. Alle anderen sehen ihn nicht.</div>
+      <div class="only-wettkampf"><div class="small muted" style="margin:2px 0 6px">Wen möchtest du melden? Die Personen sehen den Wettkampf und können zusagen oder ablehnen; wer zugesagt hat, sehen auch die anderen Gemeldeten (z. B. für Fahrgemeinschaften). Alle anderen sehen ihn nicht.</div>
         <div class="checks personlist">${people.map(p => { const i = inv.find(x => x.user_id === p.id); return `<label><input type="checkbox" name="inv" value="${esc(p.id)}" ${i ? "checked" : ""}> ${esc(p.display_name)} ${i ? `<span class="chip ${i.status === "zugesagt" ? "ok" : i.status === "abgesagt" ? "off" : "warnc"}">${INV_LABEL[i.status]}</span>` : ""}${currentInjury(p.id) ? ' <span class="muted small">· verletzt</span>' : ""}</label>`; }).join("")}</div>
         ${inv.length ? `<details class="mapmore"><summary class="small">Antworten ändern (nach Absprache)</summary>${inv.map(i => `<div class="maprow"><span class="grow">${esc((person(i.user_id) || {}).display_name || "?")}</span>
           <select name="st_${esc(i.user_id)}">${Object.entries(INV_LABEL).map(([k, l]) => `<option value="${k}" ${i.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`).join("")}</details>` : ""}</div>
@@ -3073,7 +3090,9 @@ function planFormatHtml() {
 }
 let IMPORT = null;
 const audienceSelect = (v, more) => `<select name="audience" data-change="audienceSel"${more || ""}>${[["all", "Alle"], ["wk", "Alle mit Wettkampf-Zusage in dieser Woche"], ["nowk", "Alle ohne Wettkampf in dieser Woche"], ["people", "Einzelne Personen"]].map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-const peopleChecks = (name, sel, hidden) => `<div class="checks personlist" data-people="${name}" ${hidden ? "hidden" : ""}>${trainees().sort(byName).map(u => `<label><input type="checkbox" name="${name}" value="${esc(u.id)}" ${sel.includes(u.id) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div>`;
+// Personenauswahl: Verletzte stehen oben (für Alternativpläne)
+const byInjuryThenName = (a, b) => !!currentInjury(b.id) - !!currentInjury(a.id) || byName(a, b);
+const peopleChecks = (name, sel, hidden) => `<div class="checks personlist" data-people="${name}" ${hidden ? "hidden" : ""}>${trainees().sort(byInjuryThenName).map(u => `<label><input type="checkbox" name="${name}" value="${esc(u.id)}" ${sel.includes(u.id) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div>`;
 function defaultImportWeek() { const t = todayIso(), mon = mondayOf(t); return dowOf(t) >= 4 ? addDays(mon, 7) : mon; }
 // Testwoche / Wettkampfwoche aus Datei- und Blattnamen erkennen (Vorschlag, der Trainer kann alles ändern)
 function suggestImport(r) {
@@ -3092,11 +3111,22 @@ function importWeekHtml(wk, sug) {
     <div class="hint">Nicht angekreuzte Pläne bleiben, der neue kommt dazu.</div>` : "")
     + (sug.test && !hasTest ? `<label class="opt"><input type="checkbox" name="testCal" checked><span><b>Als Testwoche in „Saison & Wettkämpfe“ eintragen</b><span class="small muted">${esc(weekLabel(wk))}</span></span></label>` : "");
 }
+// Tippfehler: jeder Vorschlag einzeln abwählbar und überschreibbar; Auswahl bleibt beim Zurückblättern erhalten
+const chosenFixes = r => r.fixed.fixes.map((f, i) => { const c = (r.fixSel || [])[i] || {}; return c.on === false ? null : Object.assign({}, f, { to: c.to != null ? c.to : f.to }); }).filter(f => f && f.to.trim());
+function fixesHtml(r) {
+  const fx = r.fixed.fixes; if (!fx.length) return "";
+  const sel = r.fixSel || [], on = fx.filter((f, i) => (sel[i] || {}).on !== false).length;
+  return `<details class="mapmore fixbox"><summary class="small"><b>${fx.length === 1 ? "1 möglicher Tippfehler" : fx.length + " mögliche Tippfehler"}</b> · <span data-fixcount>${on === fx.length ? "alle" : on} werden korrigiert</span></summary>
+    <div class="small muted" style="margin:6px 0">Haken weg = bleibt, wie es im Plan steht. Die Korrektur rechts kannst du auch selbst ändern.</div>
+    ${fx.map((f, i) => { const c = sel[i] || {}; return `<div class="fixrow"><input type="checkbox" name="fx" value="${i}" data-change="importFix" aria-label="„${esc(f.from)}“ korrigieren" ${c.on === false ? "" : "checked"}>
+      <span class="fixfrom">${esc(f.from)}${f.n > 1 ? ` <span class="muted small">${f.n}×</span>` : ""}</span><span class="muted">→</span>
+      <input type="text" name="fxto${i}" data-change="importFixTo" data-i="${i}" maxlength="120" value="${esc(c.to != null ? c.to : f.to)}" aria-label="Korrektur für „${esc(f.from)}“"></div>`; }).join("")}</details>`;
+}
 function importSheet() {
   const r = IMPORT, wk = r.week;
   const opts = [-7, 0, 7, 14, 21].map(d => addDays(mondayOf(todayIso()), d));
   if (!opts.includes(wk)) opts.push(wk);
-  const sug = r.sug, plans = r.fixOn === false ? r.plans : r.fixed.plans;
+  const sug = r.sug, plans = PlanFix.applyFixes(r.plans, chosenFixes(r));
   const abk = r.extras.find(x => /abk/i.test(x.name));
   const abkList = abk ? XlsxPlan.abbreviationsFrom(abk) : [];
   const newAbk = abkList.filter(a => !S.exercises.some(e => norm(e.abbreviation) === norm(a.abbreviation) || norm(e.name) === norm(a.name)));
@@ -3111,7 +3141,7 @@ function importSheet() {
       ${peopleChecks("pu", [], sug.audience !== "people")}
       <label class="opt"><input type="checkbox" name="onlyWeek" ${sug.onlyWeek ? "checked" : ""} ${sug.audience === "wk" || sug.audience === "nowk" ? "disabled" : ""}><span><b>Nur in dieser Woche</b><span class="small muted">Z. B. Testwoche oder Wettkampfwoche. Danach gilt wieder der normale Plan. Ist der Plan „für alle“, ersetzt er den normalen Plan in dieser Woche, sonst kommt er dazu. Ohne Haken gilt der Plan ab dieser Woche, bis ein neuer kommt.</span></span></label>
       <div id="imp-week">${importWeekHtml(wk, sug)}</div>
-      ${r.fixed.fixes.length ? `<label class="opt"><input type="checkbox" name="fixes" data-change="importFixes" ${r.fixOn === false ? "" : "checked"}><span><b>${r.fixed.fixes.length === 1 ? "1 Tippfehler" : r.fixed.fixes.length + " Tippfehler"} korrigieren</b><span class="small muted">${r.fixed.fixes.slice(0, 12).map(f => `${esc(f.from)} → ${esc(f.to)}`).join("<br>")}${r.fixed.fixes.length > 12 ? "<br>…" : ""}</span></span></label>` : ""}
+      ${fixesHtml(r)}
       <div class="small muted" style="margin:10px 0 6px">Welches Blatt gehört zu welcher Trainingsgruppe?</div>
       ${plans.map((p, i) => {
         const prev = (r.prev || []).find(x => norm(x.name) === norm(p.name));
@@ -3119,13 +3149,15 @@ function importSheet() {
         const words = p.name.toLowerCase().split(/[^a-zäöüß]+/).filter(w => w.length >= 3);
         const named = trainees().filter(u => words.includes(firstName(u.display_name).toLowerCase()) || (prev && (prev.user_ids || []).includes(u.id)));
         const alt = !!prev || /altern|reha|verletz|individ/i.test(p.name);
+        // Testwoche/Wettkampfwoche ist keine eigene Trainingsgruppe: ohne passende Gruppe bleibt das Blatt ohne Gruppe
+        const special = sug.test || sug.wk || /test|wettk|(^|[^a-zäöüß])wk([^a-zäöüß]|$)/i.test(p.name);
         const days = p.days.filter(d => d.items.length).length, items = p.days.reduce((n, d) => n + d.items.length, 0);
         return `<div class="maprow"><span class="grow"><b>${esc(p.name)}</b><span class="small muted" style="display:block">${days} Tage, ${items} Übungen erkannt${prev ? " · Zuordnung wie bisher" : ""}</span></span>
           <select name="map${i}" aria-label="Trainingsgruppe für ${esc(p.name)}"><option value="">– keine Gruppe –</option>
           ${S.groups.map(g => `<option value="${esc(g.id)}" ${match && match.id === g.id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}
-          <option value="__new" ${match || alt ? "" : "selected"}>+ Neue Gruppe „${esc(p.name)}“</option></select></div>
-          <details class="mapmore" ${named.length || (alt && !prev) ? "open" : ""}><summary class="small">Für einzelne Personen${named.length ? ` (${named.length} ${prev ? "zugeordnet" : "erkannt"})` : ""}</summary>
-            <div class="checks personlist">${trainees().sort(byName).map(u => `<label><input type="checkbox" name="u${i}" value="${esc(u.id)}" ${named.includes(u) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div></details>
+          <option value="__new" ${match || alt || special ? "" : "selected"}>+ Neue Gruppe „${esc(p.name)}“</option></select></div>
+          <details class="mapmore"><summary class="small">Für einzelne Personen${named.length ? ` (${named.length} ${prev ? "zugeordnet" : "erkannt"})` : ""}</summary>
+            <div class="checks personlist">${trainees().sort(byInjuryThenName).map(u => `<label><input type="checkbox" name="u${i}" value="${esc(u.id)}" ${named.includes(u) ? "checked" : ""}> ${esc(u.display_name)} <span class="muted small">${esc(groupName(u.plan_group_id) || "")}${currentInjury(u.id) ? " · verletzt" : ""}</span></label>`).join("")}</div></details>
           <details class="mapmore"><summary class="small">Vorschau: so wird das Blatt gelesen</summary><div class="preview">${renderDays(p.days, mondayOf(todayIso()), false)}</div></details>`;
       }).join("")}
       <p class="small"><button type="button" class="linkbtn small" data-act="planFormat">Wie muss der Plan aufgebaut sein?</button></p>
@@ -3182,8 +3214,16 @@ const actions = {
   planUpload() { $("#plan-file").click(); },
   async planDelete(el) {
     const p = S.plans.find(x => x.id === el.dataset.id);
-    if (!await ask("Plan löschen?", `„${esc(p.title || "Wochenplan")}“ (ab ${esc(weekLabel(p.valid_from))}) wird gelöscht.`, "Löschen", true)) return;
-    await quiet(busy(null, async () => { await S.be.deletePlan(p.id); S.plans = await S.be.plans(); render(); toast("Plan gelöscht"); }));
+    // Testwoche aus „Saison & Wettkämpfe“ mit entfernen, wenn sie zu diesem Plan gehört (gleiche Woche, kein anderer Testwochen-Plan)
+    const cal = testWeekOf(p);
+    if (!await ask("Plan löschen?", `„${esc(p.title || "Wochenplan")}“ (${p.only_week ? "" : "ab "}${esc(weekLabel(p.valid_from))}) wird gelöscht.${cal.length ? " Die Testwoche unter „Saison &amp; Wettkämpfe“ wird ebenfalls entfernt." : ""}`, "Löschen", true)) return;
+    await quiet(busy(null, async () => {
+      await S.be.deletePlan(p.id);
+      for (const e of cal) await S.be.removeRow("calendar_entries", e.id);
+      S.plans = await S.be.plans();
+      if (cal.length) S.calendar = S.calendar.filter(e => !cal.includes(e));
+      render(); toast("Plan gelöscht");
+    }));
   },
   itemInfo(el) { itemSheet(el.dataset.text); },
   // Übungen
@@ -3400,7 +3440,13 @@ const changes = {
     if (f.onlyWeek) { if (v === "wk" || v === "nowk") { f.onlyWeek.checked = true; f.onlyWeek.disabled = true; } else f.onlyWeek.disabled = false; }
   },
   importWeek(el) { if (!IMPORT) return; IMPORT.week = el.value; const box = $("#imp-week"); if (box) box.innerHTML = importWeekHtml(el.value, IMPORT.sug); },
-  importFixes(el) { if (IMPORT) IMPORT.fixOn = el.checked; },
+  importFix(el) {
+    if (!IMPORT) return;
+    const sel = IMPORT.fixSel = IMPORT.fixSel || []; sel[el.value] = Object.assign(sel[el.value] || {}, { on: el.checked });
+    const all = el.form.querySelectorAll("[name=fx]"), on = [...all].filter(x => x.checked).length, c = el.form.querySelector("[data-fixcount]");
+    if (c) c.textContent = (on === all.length ? "alle" : on) + " werden korrigiert";
+  },
+  importFixTo(el) { if (!IMPORT) return; const sel = IMPORT.fixSel = IMPORT.fixSel || []; sel[el.dataset.i] = Object.assign(sel[el.dataset.i] || {}, { to: el.value.trim() }); },
   async demoUser(el) { S.be.switchUser(el.value); closeSheet(); await boot(); },
   async visibility(el) {
     await quiet(busy(null, async () => {
@@ -3606,7 +3652,10 @@ const forms = {
     exerciseSheet.edit = false; render(); exerciseSheet(saved.id); toast("Übung gespeichert");
   },
   async import(f) {
-    const r = IMPORT, week = f.week.value, plans = f.fixes && !f.fixes.checked ? r.plans : r.fixed.plans;
+    const r = IMPORT, week = f.week.value;
+    // ausgewählte Tippfehler-Korrekturen, mit eventuell geändertem Text
+    const rules = r.fixed.fixes.map((x, i) => { const cb = f.querySelector(`[name=fx][value="${i}"]`), to = f[`fxto${i}`]; return cb && cb.checked && to && to.value.trim() ? Object.assign({}, x, { to: to.value.trim() }) : null; }).filter(Boolean);
+    const plans = PlanFix.applyFixes(r.plans, rules);
     const replace = [...f.querySelectorAll("[name=replace]:checked")].map(x => x.value).filter(id => S.plans.some(p => p.id === id && p.valid_from === week));
     const aud = f.audience.value, pu = aud === "people" ? [...f.querySelectorAll("[name=pu]:checked")].map(x => x.value) : [];
     if (aud === "people" && !pu.length) return toast("Bitte mindestens eine Person auswählen, für die der Plan gilt.", "error");

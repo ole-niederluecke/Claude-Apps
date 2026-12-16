@@ -1,7 +1,7 @@
--- Trainingsgruppe App: Datenbank, Stand 15 (alle Teile 01–13 in einer Datei)
+-- Trainingsgruppe App: Datenbank, Stand 16 (alle Teile 01–14 in einer Datei)
 -- Einmal komplett im Supabase SQL-Editor ausführen. Geht für die Ersteinrichtung und für jedes Update:
 -- alle Teile dürfen mehrfach laufen, vorhandene Daten bleiben erhalten.
--- Diese Datei wird aus 01_…sql bis 13_…sql zusammengesetzt; Änderungen bitte in den Einzeldateien machen.
+-- Diese Datei wird aus 01_…sql bis 14_…sql zusammengesetzt; Änderungen bitte in den Einzeldateien machen.
 
 
 -- ═════════════════════════ 01_grundlage.sql ═════════════════════════
@@ -1771,7 +1771,19 @@ create policy "blaetter: lesen" on public.plan_sheets for select to authenticate
         or (group_id is null and cardinality(user_ids) = 0 and public.plan_fits_me(plan_id)))));
 
 
+-- ═════════════════════════ 14_wk_zusagen.sql ═════════════════════════
+-- Trainingsgruppe App, Teil 14: Wer für einen Wettkampf zugesagt hat, sehen auch die anderen Gemeldeten
+-- Voraussetzung: Teil 1–13 wurden ausgeführt. Einmal komplett im SQL-Editor ausführen; kann erneut ausgeführt werden.
+-- Für Fahrgemeinschaften: Wer zu einem Wettkampf gemeldet ist, sieht die Zusagen der anderen für diesen Wettkampf.
+-- Absagen und offene Anfragen anderer bleiben weiterhin nur für Trainer/Admins und die Person selbst sichtbar.
+
+drop policy if exists "meldungen: lesen" on public.competition_entries;
+create policy "meldungen: lesen" on public.competition_entries for select to authenticated
+  using (public.is_staff()
+         or (public.is_member() and (user_id = auth.uid() or (status = 'zugesagt' and public.is_invited(entry_id)))));
+
+
 -- ═════════════════════════ Stand ═════════════════════════
 -- Die App liest diese Nummer und zeigt dem Admin, wenn ein Update fehlt.
-create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 15 $$;
+create or replace function public.sql_version() returns int language sql immutable set search_path = '' as $$ select 16 $$;
 grant execute on function public.sql_version() to anon, authenticated;
