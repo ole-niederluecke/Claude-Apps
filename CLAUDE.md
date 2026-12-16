@@ -12,3 +12,9 @@ Dieses Repository ist öffentlich.
 - Die Beta unterscheidet sich nur in `config.js` (`beta: true`): Demo-Daten, eigener Speicher, kein Service Worker.
 - Erst nach ausdrücklicher Freigabe: `la-trainingsgruppe/beta.sh uebernehmen` in einem eigenen PR. Wenn eine neue SQL-Datei dazukommt, im PR deutlich sagen, dass sie vor dem Merge ausgeführt werden muss.
 - Wenn der Nutzer die Beta verwirft: `la-trainingsgruppe/beta.sh verwerfen`.
+
+## Update-Hinweise (`version.json` → „Neues Update verfügbar“)
+
+- Den Text, den alle Nutzer beim Update oben sehen (`notes` in `version.json`), **vor dem Übernehmen in die echte App dem Nutzer zur Freigabe zeigen**. Erst nach seinem OK in den Übernahme-PR schreiben.
+- Standard-Vorschlag: eine einzige Zeile „Bugfixes und Quality-of-Life-Verbesserungen“. Mehr nur, wenn es für alle wirklich wichtig ist, und dann höchstens 3 kurze Zeilen.
+- **Stilles Update** ist möglich und auf Wunsch des Nutzers zu verwenden: `"notes": []`. Dann erscheint kein Hinweis; die App wechselt beim nächsten Öffnen oder Zurückkommen still auf die neue Version (nie mitten in einer Eingabe). Auch das vorher mit dem Nutzer abstimmen.
